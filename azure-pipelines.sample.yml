@@ -1,0 +1,42 @@
+# StorageKeeper Monitor: örnek izleme pipeline'ı
+# "servers" listesine agent adlarını yazın (Project Settings → Agent pools → Agents).
+
+trigger: none
+
+schedules:
+  - cron: '0 */4 * * *' # 4 saatte bir, UTC
+    displayName: Measure storage
+    branches:
+      include:
+        - main
+    always: true
+
+parameters:
+  - name: pool
+    type: string
+    default: Default
+  - name: servers
+    type: object
+    default:
+      - PROD-WEB-01
+      - BUILD-02
+
+jobs:
+  - ${{ each server in parameters.servers }}:
+      - job: monitor_${{ replace(replace(server, '-', '_'), '.', '_') }}
+        displayName: ${{ server }}
+        timeoutInMinutes: 20
+        pool:
+          name: ${{ parameters.pool }}
+          demands:
+            - Agent.Name -equals ${{ server }}
+        steps:
+          - checkout: none
+          - task: StorageKeeperMonitor@1
+            displayName: Measure storage
+            inputs:
+              logPaths: |
+                C:\inetpub\logs\LogFiles
+                D:\Logs
+              warningFreePercent: '15'
+              criticalFreePercent: '10'
