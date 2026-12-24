@@ -3,9 +3,10 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import fixture from '../../../fixtures/snapshot.v1.json';
+import { scanFolders } from './folders';
 import { parseInputs } from './inputs';
 import { RunDeps, runMonitor } from './run';
-import { DiskReading } from './types';
+import { DiskReading, FolderSnapshot } from './types';
 
 const healthy: DiskReading = { path: 'C:', totalBytes: 100, freeBytes: 50, freePercent: 50 };
 const unreadable: DiskReading = { path: 'D:', totalBytes: null, freeBytes: null, freePercent: null };
@@ -21,6 +22,7 @@ function setup(disks: DiskReading[], overrides: Partial<RunDeps> = {}) {
     tempDirectory: path.join(dir, 'temp'),
     now: new Date('2026-12-24T08:00:00Z'),
     measureDisks: async () => disks,
+    scanFolders: async () => [],
     addAttachment: (type, name, file) => attachments.push({ type, name, path: file }),
     log: { info: () => undefined, warning: () => undefined },
     ...overrides,
@@ -59,10 +61,40 @@ describe('runMonitor', () => {
     expect((await runMonitor(setup(disks).deps)).outcome).toBe('failed');
   });
 
+  it('still delivers the disks when the folder scan breaks', async () => {
+    const warnings: string[] = [];
+    const { deps, attachments } = setup([healthy], {
+      scanFolders: () => Promise.reject(new Error('scan broke')),
+      log: { info: () => undefined, warning: (m) => warnings.push(m) },
+    });
+    const result = await runMonitor(deps);
+    expect(result.outcome).toBe('succeeded');
+    expect(result.snapshot.disks).toHaveLength(1);
+    expect(attachments).toHaveLength(1);
+    expect(warnings).toEqual([expect.stringContaining('scan broke')]);
+  });
+
+  it('does not change the result when a folder is incomplete', async () => {
+    const [, , folder] = fixture.folders as FolderSnapshot[];
+    const { deps } = setup([healthy], { scanFolders: async () => [{ ...folder, incomplete: true }] });
+    const result = await runMonitor(deps);
+    expect(result.outcome).toBe('succeeded');
+    expect(result.snapshot.folders).toHaveLength(1);
+  });
+
   it('produces the shape agreed with the hub', async () => {
-    const { snapshot } = await runMonitor(setup([healthy]).deps);
+    const folders = await scanFolders({
+      logPaths: [os.tmpdir() + '/does-not-exist'],
+      workFolder: '',
+      includeWorkFolder: false,
+      includeDumps: false,
+      dumpPaths: [],
+      deadlineMs: Date.now() + 1000,
+    });
+    const { snapshot } = await runMonitor(setup([healthy], { scanFolders: async () => folders }).deps);
     expect(Object.keys(snapshot).sort()).toEqual(Object.keys(fixture).sort());
     expect(Object.keys(snapshot.disks[0]).sort()).toEqual(Object.keys(fixture.disks[0]).sort());
+    expect(Object.keys(snapshot.folders[0]).sort()).toEqual(Object.keys(fixture.folders[0]).sort());
     expect(snapshot.schemaVersion).toBe(fixture.schemaVersion);
   });
 });

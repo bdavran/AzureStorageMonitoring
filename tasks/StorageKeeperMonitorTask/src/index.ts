@@ -1,6 +1,7 @@
 import * as os from 'node:os';
 import * as tl from 'azure-pipelines-task-lib/task';
 import { measureDisks } from './disks';
+import { scanFolders } from './folders';
 import { parseInputs } from './inputs';
 import { Outcome, runMonitor } from './run';
 
@@ -32,6 +33,7 @@ async function main(): Promise<void> {
       tempDirectory: requireVariable('Agent.TempDirectory'),
       now: new Date(),
       measureDisks,
+      scanFolders,
       addAttachment: tl.addAttachment,
       log: { info: (m) => console.log(m), warning: (m) => tl.warning(m) },
     });

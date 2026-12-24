@@ -1,8 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { diskStatus } from './disks';
+import { FolderScanOptions } from './folders';
 import { MonitorInputs } from './inputs';
-import { DiskReading, DiskSnapshot, Snapshot } from './types';
+import { DiskReading, DiskSnapshot, FolderSnapshot, Snapshot } from './types';
 
 export const ATTACHMENT_TYPE = 'storagekeeper.monitor.snapshot';
 
@@ -16,6 +17,7 @@ export interface RunDeps {
   tempDirectory: string;
   now: Date;
   measureDisks: () => Promise<DiskReading[]>;
+  scanFolders: (options: FolderScanOptions) => Promise<FolderSnapshot[]>;
   addAttachment: (type: string, name: string, path: string) => void;
   log: { info(message: string): void; warning(message: string): void };
 }
@@ -26,9 +28,47 @@ export interface RunResult {
   snapshot: Snapshot;
 }
 
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const formatGb = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+
 function describeDisk(disk: DiskSnapshot): string {
   if (disk.freeBytes === null || disk.freePercent === null) return `${disk.path} could not be measured`;
-  return `${disk.path} ${disk.freePercent}% free (${(disk.freeBytes / 1024 ** 3).toFixed(2)} GB)`;
+  return `${disk.path} ${disk.freePercent}% free (${formatGb(disk.freeBytes)})`;
+}
+
+function logFolder(folder: FolderSnapshot, log: RunDeps['log']): void {
+  const label = `[${folder.kind}] ${folder.path}`;
+  if (folder.missing) {
+    log.info(`${label} does not exist on this server`);
+  } else if (folder.sizeBytes === null) {
+    log.warning(`${label} could not be scanned`);
+  } else if (folder.incomplete) {
+    const reason =
+      folder.unreadableCount > 0 ? `${folder.unreadableCount} unreadable item(s)` : 'time limit reached';
+    log.warning(`${label} at least ${formatGb(folder.sizeBytes)}, ${reason}`);
+  } else {
+    log.info(`${label} ${formatGb(folder.sizeBytes)} in ${folder.fileCount} file(s)`);
+  }
+}
+
+/** Folder sizes are extra detail: whatever goes wrong here must not cost us the disk readings. */
+async function measureFolders(deps: RunDeps): Promise<FolderSnapshot[]> {
+  const { logPaths, includeWorkFolder, includeDumps, dumpPaths, scanTimeoutMinutes } = deps.inputs;
+  try {
+    const folders = await deps.scanFolders({
+      logPaths,
+      workFolder: deps.workFolder,
+      includeWorkFolder,
+      includeDumps,
+      dumpPaths,
+      deadlineMs: Date.now() + scanTimeoutMinutes * 60_000,
+    });
+    for (const folder of folders) logFolder(folder, deps.log);
+    return folders;
+  } catch (error) {
+    deps.log.warning(`Folders could not be scanned: ${messageOf(error)}`);
+    return [];
+  }
 }
 
 function attachSnapshot(snapshot: Snapshot, deps: RunDeps): void {
@@ -67,6 +107,8 @@ export async function runMonitor(deps: RunDeps): Promise<RunResult> {
     else log.warning(line);
   }
 
+  const folders = await measureFolders(deps);
+
   const snapshot: Snapshot = {
     schemaVersion: 1,
     ...identity,
@@ -74,7 +116,7 @@ export async function runMonitor(deps: RunDeps): Promise<RunResult> {
     historyAvailable: false,
     thresholds,
     disks,
-    folders: [],
+    folders,
   };
   attachSnapshot(snapshot, deps);
 
