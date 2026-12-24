@@ -1,6 +1,6 @@
 # StorageKeeper Monitor — Tasarım
 
-Tarih: 2026-12-23 · Durum: onaylandı (2026-12-24)
+Tarih: 2026-12-23 · Durum: geçersiz (2026-12-24). Yerine [uzaktan okuma tasarımı](2026-12-24-remote-collector-design.md) geçti.
 
 Kaynak proje: [AzureDevopsStoragekeeper](https://github.com/bdavran/AzureDevopsStoragekeeper) (v1.4.0, commit `45846c6`)
 
