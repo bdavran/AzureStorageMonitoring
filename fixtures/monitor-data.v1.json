@@ -1,0 +1,48 @@
+[
+  {
+    "id": "PROD-WEB-01",
+    "name": "PROD-WEB-01",
+    "pools": ["Default", "Release"],
+    "os": "Windows_NT",
+    "supported": true,
+    "lastAttemptAt": "2026-12-24T08:00:00Z",
+    "measuredAt": "2026-12-24T08:00:00Z",
+    "error": null,
+    "disks": [
+      { "path": "C:", "totalBytes": 200, "freeBytes": 96, "freePercent": 48, "status": "healthy",
+        "history": [{ "date": "2026-12-24", "totalBytes": 200, "freeBytes": 96 }] },
+      { "path": "E:", "totalBytes": null, "freeBytes": null, "freePercent": null, "status": "unknown", "history": [] }
+    ]
+  },
+  {
+    "id": "BUILD-02",
+    "name": "BUILD-02",
+    "pools": ["Default"],
+    "os": "Windows_NT",
+    "supported": true,
+    "lastAttemptAt": "2026-12-24T08:00:00Z",
+    "measuredAt": null,
+    "error": { "reason": "Access denied", "detail": "Access is denied." },
+    "disks": []
+  },
+  {
+    "id": "LINUX-03",
+    "name": "LINUX-03",
+    "pools": ["Default"],
+    "os": "Linux",
+    "supported": false,
+    "lastAttemptAt": null,
+    "measuredAt": null,
+    "error": null,
+    "disks": []
+  },
+  {
+    "id": "_summary",
+    "schemaVersion": 1,
+    "runAt": "2026-12-24T08:00:00Z",
+    "thresholds": { "warningFreePercent": 15, "criticalFreePercent": 10 },
+    "staleAfterHours": 3,
+    "servers": ["PROD-WEB-01", "BUILD-02", "LINUX-03"],
+    "warnings": []
+  }
+]

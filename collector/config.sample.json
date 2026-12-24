@@ -1,0 +1,11 @@
+{
+  "collectionUrl": "https://your-server/YourCollection",
+  "pools": [],
+  "additionalServers": [],
+  "excludeServers": [],
+  "excludeDisks": [],
+  "warningFreePercent": 15,
+  "criticalFreePercent": 10,
+  "timeoutSeconds": 30,
+  "staleAfterHours": 3
+}

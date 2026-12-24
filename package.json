@@ -7,6 +7,7 @@
     "install:all": "npm --prefix hub install && npm --prefix tasks/StorageKeeperMonitorTask install",
     "build": "npm --prefix hub run build && npm --prefix tasks/StorageKeeperMonitorTask run build",
     "typecheck": "npm --prefix hub run typecheck && npm --prefix tasks/StorageKeeperMonitorTask run typecheck",
+    "test:collector": "pwsh -NoProfile -Command \"Invoke-Pester collector/tests -CI\"",
     "test:readonly": "node --test scripts/verify-readonly.test.mjs",
     "test": "npm run test:readonly && npm --prefix hub run test && npm --prefix tasks/StorageKeeperMonitorTask run test",
     "dev": "npm --prefix hub run dev",

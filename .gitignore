@@ -4,3 +4,4 @@ dist/
 .superpowers/
 *.vsix
 .DS_Store
+testResults.xml
