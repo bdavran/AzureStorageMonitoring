@@ -47,6 +47,22 @@ Zamanlama 4 saatte birdir ve saatler UTC'dir. Varsayılan dalınız `main` deği
 
 Projede **Pipelines → Storage Monitor** sayfasını açın ve izleme pipeline'ını seçin. Seçim proje için kaydedilir ve herkes için geçerlidir.
 
+## 4. Bildirimi açın
+
+Boş alan %10'un altına inince o sunucunun job'ı başarısız olur ve Azure DevOps'un standart "build failed" bildirimi devreye girer. Aynı disk için 24 saatte bir yinelenir, aradaki çalışmalar "succeeded with issues" biter.
+
+Zamanlanmış çalışmalarda e-postanın ekibe gitmesi için:
+
+1. **Project settings → Notifications → New subscription** ile **Build → A build fails** seçin.
+2. Alıcı ekibi belirleyin ve filtreye izleme pipeline'ını ekleyin.
+3. Azure DevOps Server kullanıyorsanız sunucuda SMTP ayarlı olmalıdır.
+
+Agent tamamen kapalıysa görev çalışmaz ve e-posta gitmez.
+
+## Sunucuda tutulan dosya
+
+Görev, 90 günlük disk geçmişini agent'ın kurulu olduğu klasörde `_storagemonitor/state.json` dosyasında tutar. Sunucuya kalıcı olarak yazdığı tek dosya budur. Agent hesabı bu klasöre yazamıyorsa ölçüm yine gelir, ancak geçmiş tutulmaz ve kritik disk her çalışmada bildirim üretir.
+
 ## Sorun giderme
 
 | Belirti | Çözüm |
@@ -54,4 +70,5 @@ Projede **Pipelines → Storage Monitor** sayfasını açın ve izleme pipeline'
 | `No measurements were found` | Doğru pipeline'ı seçtiğinizi ve en az bir job'ın bittiğini kontrol edin. |
 | `HTTP 401` veya `HTTP 403` | Hesabınızın projede build görüntüleme izni olmalıdır. |
 | Job başlamıyor | Agent kapalı olabilir veya adı `servers` listesindekiyle eşleşmiyordur. |
+| Logda `History could not be saved` yazıyor | Agent hesabına agent klasöründe yazma izni verin. |
 | Disk `Unknown` görünüyor | Disk okunamadı. Ayrıntı o çalışmanın logundadır. |

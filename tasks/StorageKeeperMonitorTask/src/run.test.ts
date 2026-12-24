@@ -9,6 +9,8 @@ import { RunDeps, runMonitor } from './run';
 import { DiskReading, FolderSnapshot } from './types';
 
 const healthy: DiskReading = { path: 'C:', totalBytes: 100, freeBytes: 50, freePercent: 50 };
+const critical: DiskReading = { path: 'E:', totalBytes: 100, freeBytes: 6, freePercent: 6 };
+const low: DiskReading = { path: 'F:', totalBytes: 100, freeBytes: 12, freePercent: 12 };
 const unreadable: DiskReading = { path: 'D:', totalBytes: null, freeBytes: null, freePercent: null };
 
 function setup(disks: DiskReading[], overrides: Partial<RunDeps> = {}) {
@@ -96,5 +98,59 @@ describe('runMonitor', () => {
     expect(Object.keys(snapshot.disks[0]).sort()).toEqual(Object.keys(fixture.disks[0]).sort());
     expect(Object.keys(snapshot.folders[0]).sort()).toEqual(Object.keys(fixture.folders[0]).sort());
     expect(snapshot.schemaVersion).toBe(fixture.schemaVersion);
+  });
+
+  describe('alerts and history', () => {
+    const later = (deps: RunDeps, hours: number): RunDeps => ({
+      ...deps,
+      now: new Date(deps.now.getTime() + hours * 3_600_000),
+    });
+
+    it('fails on a new critical disk, then only reports issues until the repeat interval ends', async () => {
+      const { deps } = setup([healthy, critical]);
+      const first = await runMonitor(deps);
+      expect(first.outcome).toBe('failed');
+      expect(first.message).toBe('Critical: E: 6% free (0.00 GB)');
+      expect((await runMonitor(later(deps, 4))).outcome).toBe('issues');
+      expect((await runMonitor(later(deps, 24))).outcome).toBe('failed');
+    });
+
+    it('only reports issues when failing is switched off', async () => {
+      const { deps } = setup([critical], { inputs: parseInputs((n) => (n === 'failOnCritical' ? 'false' : undefined)) });
+      expect((await runMonitor(deps)).outcome).toBe('issues');
+    });
+
+    it('reports issues below the warning threshold', async () => {
+      const result = await runMonitor(setup([healthy, low]).deps);
+      expect(result.outcome).toBe('issues');
+      expect(result.message).toContain('F: 12% free');
+      expect(result.message).not.toContain('C:');
+    });
+
+    it('delivers the snapshot although the job fails', async () => {
+      const { deps, attachments } = setup([critical]);
+      expect((await runMonitor(deps)).outcome).toBe('failed');
+      expect(attachments).toHaveLength(1);
+    });
+
+    it('adds a point to the history on every day', async () => {
+      const { deps } = setup([healthy]);
+      await runMonitor(deps);
+      const { snapshot } = await runMonitor(later(deps, 24));
+      expect(snapshot.historyAvailable).toBe(true);
+      expect(snapshot.disks[0].history).toEqual([
+        { date: '2026-12-24', totalBytes: 100, freeBytes: 50 },
+        { date: '2026-12-25', totalBytes: 100, freeBytes: 50 },
+      ]);
+    });
+
+    it('alerts on every run when it cannot remember the last alert', async () => {
+      const { deps } = setup([critical]);
+      fs.writeFileSync(deps.homeDirectory, 'a file where the folder should be');
+      const first = await runMonitor(deps);
+      expect(first.outcome).toBe('failed');
+      expect(first.snapshot.historyAvailable).toBe(false);
+      expect((await runMonitor(later(deps, 4))).outcome).toBe('failed');
+    });
   });
 });

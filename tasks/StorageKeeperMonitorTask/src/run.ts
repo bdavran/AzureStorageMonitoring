@@ -1,7 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { decideAlerts } from './alerts';
 import { diskStatus } from './disks';
 import { FolderScanOptions } from './folders';
+import { addHistory, loadState, saveState } from './history';
 import { MonitorInputs } from './inputs';
 import { DiskReading, DiskSnapshot, FolderSnapshot, Snapshot } from './types';
 
@@ -80,14 +82,50 @@ function attachSnapshot(snapshot: Snapshot, deps: RunDeps): void {
   deps.addAttachment(ATTACHMENT_TYPE, name, file);
 }
 
-function decideOutcome(disks: DiskSnapshot[]): Pick<RunResult, 'outcome' | 'message'> {
+/**
+ * Updates the history file and picks the disks to alert about. Without a writable file the last
+ * alert cannot be remembered, so every critical disk alerts on every run: noisy beats silent.
+ */
+function updateHistory(
+  disks: DiskSnapshot[],
+  deps: RunDeps
+): { disks: DiskSnapshot[]; notify: string[]; historyAvailable: boolean } {
+  const { inputs, now, log } = deps;
+  const file = path.join(deps.homeDirectory, '_storagemonitor', 'state.json');
+  const { state, warning } = loadState(file);
+  if (warning) log.warning(warning);
+
+  const next = addHistory(state, disks, now);
+  const withHistory = disks.map((disk) => ({ ...disk, history: next.disks[disk.path] ?? [] }));
+  const decision = inputs.failOnCritical
+    ? decideAlerts(disks, state.alerts, now, inputs.realertHours)
+    : { notify: [], alerts: state.alerts };
+  try {
+    saveState(file, { ...next, alerts: decision.alerts });
+    return { disks: withHistory, notify: decision.notify, historyAvailable: true };
+  } catch (error) {
+    log.warning(`History could not be saved: ${messageOf(error)}`);
+    const critical = disks.filter((d) => d.status === 'critical').map((d) => d.path);
+    return {
+      disks: withHistory,
+      notify: inputs.failOnCritical ? critical : [],
+      historyAvailable: false,
+    };
+  }
+}
+
+function decideOutcome(disks: DiskSnapshot[], notify: string[]): Pick<RunResult, 'outcome' | 'message'> {
+  const describe = (selected: DiskSnapshot[]) => selected.map(describeDisk).join('; ');
+
   if (disks.every((d) => d.status === 'unknown')) {
     return { outcome: 'failed', message: 'No disk could be measured on this server.' };
   }
-  const problems = disks.filter((d) => d.status !== 'healthy');
-  if (problems.length > 0) {
-    return { outcome: 'issues', message: problems.map(describeDisk).join('; ') };
+  if (notify.length > 0) {
+    const critical = disks.filter((d) => d.status === 'critical');
+    return { outcome: 'failed', message: `Critical: ${describe(critical)}` };
   }
+  const problems = disks.filter((d) => d.status !== 'healthy');
+  if (problems.length > 0) return { outcome: 'issues', message: describe(problems) };
   return { outcome: 'succeeded', message: `All ${disks.length} disk(s) are healthy.` };
 }
 
@@ -96,29 +134,31 @@ export async function runMonitor(deps: RunDeps): Promise<RunResult> {
   const { warningFreePercent, criticalFreePercent } = inputs;
   const thresholds = { warningFreePercent, criticalFreePercent };
 
-  const disks: DiskSnapshot[] = (await deps.measureDisks()).map((reading) => ({
+  const measured: DiskSnapshot[] = (await deps.measureDisks()).map((reading) => ({
     ...reading,
     status: diskStatus(reading, thresholds),
     history: [],
   }));
-  for (const disk of disks) {
+  for (const disk of measured) {
     const line = `[${disk.status}] ${describeDisk(disk)}`;
     if (disk.status === 'healthy') log.info(line);
     else log.warning(line);
   }
 
   const folders = await measureFolders(deps);
+  // After the long folder scan: a run cancelled during the scan must not record an alert as sent.
+  const { disks, notify, historyAvailable } = updateHistory(measured, deps);
 
   const snapshot: Snapshot = {
     schemaVersion: 1,
     ...identity,
     measuredAt: deps.now.toISOString(),
-    historyAvailable: false,
+    historyAvailable,
     thresholds,
     disks,
     folders,
   };
   attachSnapshot(snapshot, deps);
 
-  return { ...decideOutcome(disks), snapshot };
+  return { ...decideOutcome(disks, notify), snapshot };
 }
