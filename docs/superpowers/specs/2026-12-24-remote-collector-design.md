@@ -1,6 +1,6 @@
 # StorageKeeper Monitor — Uzaktan Okuma Tasarımı
 
-Tarih: 2026-12-24 · Durum: onay bekliyor
+Tarih: 2026-12-24 · Durum: onaylandı (2026-12-24)
 
 Bu belge [2026-12-23 tasarımının](2026-12-23-storagekeeper-monitor-design.md) yerine geçer. O tasarım her sunucuda pipeline job'ı çalıştırıyordu.
 

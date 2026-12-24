@@ -1,5 +1,7 @@
 # StorageKeeper Monitor Implementation Plan
 
+> **Geçersiz (2026-12-24).** Yerine [2026-12-24-remote-collector.md](2026-12-24-remote-collector.md) geçti.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Self-hosted agent sunucularının disk ve klasör doluluğunu gösteren, hiçbir şey silemeyen bir Azure DevOps eklentisi.
