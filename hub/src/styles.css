@@ -62,7 +62,6 @@ body {
   line-height: 1.45;
 }
 
-select,
 button {
   font-family: inherit;
   touch-action: manipulation;
@@ -102,7 +101,6 @@ a {
   min-width: 0;
 }
 
-.sk-select,
 .sk-btn {
   min-height: 32px;
   padding: 0 12px;
@@ -111,10 +109,6 @@ a {
   background-color: var(--sk-surface-card);
   color: var(--sk-text-primary);
   font-size: 13px;
-}
-
-.sk-select {
-  max-width: 280px;
 }
 
 .sk-btn {
@@ -202,6 +196,12 @@ ul.sk-message {
 
 .sk-table .sk-right {
   text-align: right;
+}
+
+.sk-table .sk-reason {
+  min-width: 260px;
+  color: var(--sk-text-secondary);
+  white-space: normal;
 }
 
 .sk-mono {

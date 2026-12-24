@@ -86,6 +86,20 @@ if ($Server -eq 'TWO') { [pscustomobject]@{ DeviceID = 'D:'; Size = 100; FreeSpa
         $result['EMPTY'].error.reason | Should -Be 'No fixed disk found'
     }
 
+    It 'loads the module of Get-CimInstance before the parallel reads start' {
+        $module = Join-Path $TestDrive 'CimStandIn'
+        $null = New-Item -ItemType Directory -Path $module
+        Set-Content "$module/CimStandIn.psm1" 'function Get-CimInstance { }'
+        Set-Content "$module/CimStandIn.psd1" "@{ ModuleVersion = '1.0'; RootModule = 'CimStandIn.psm1'; FunctionsToExport = 'Get-CimInstance' }"
+        $modulePath = $env:PSModulePath
+        try {
+            $env:PSModulePath = "$TestDrive"
+            $loaded = Read-ServerDisks -Servers 'ONE' -TimeoutSeconds 5 -Reader '[pscustomobject]@{ DeviceID = "$((Get-Module).Name)"; Size = 1; FreeSpace = 1 }'
+        }
+        finally { $env:PSModulePath = $modulePath }
+        $loaded['ONE'].disks[0].DeviceID | Should -BeLike '*CimStandIn*'
+    }
+
     It 'accepts an empty list' {
         (Read-ServerDisks -Servers @() -TimeoutSeconds 1).Count | Should -Be 0
     }

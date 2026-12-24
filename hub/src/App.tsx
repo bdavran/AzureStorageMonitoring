@@ -1,9 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { PipelineDefinition } from './services/adoClient';
-import { Backend } from './services/backend';
-import { Collected, collectSnapshots } from './services/collect';
-import { Settings } from './services/settings';
-import { DiskStatus } from './types';
+import React, { useCallback, useEffect, useState } from 'react';
+import { serverState } from './domain/serverState';
+import { DiskStatus, MonitorData, ServerDocument } from './types';
 
 const STATUS_LABELS: Record<DiskStatus, string> = {
   critical: 'Critical',
@@ -12,105 +9,90 @@ const STATUS_LABELS: Record<DiskStatus, string> = {
   unknown: 'Unknown',
 };
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
 const formatGb = (bytes: number | null) =>
   bytes === null ? '—' : `${(bytes / 1024 ** 3).toFixed(1)}\u00A0GB`;
 
 const formatTime = (iso: string) =>
   new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
-export const App: React.FC<{ connect: () => Promise<Backend> }> = ({ connect }) => {
-  const backend = useRef<Backend | null>(null);
-  const [definitions, setDefinitions] = useState<PipelineDefinition[]>([]);
-  const [settings, setSettings] = useState<Settings | null>(null);
-  const [collected, setCollected] = useState<Collected | null>(null);
+const Badge: React.FC<{ status: DiskStatus; label?: string }> = ({ status, label }) => (
+  <span className={`sk-badge sk-badge-${status}`}>{label ?? STATUS_LABELS[status]}</span>
+);
+
+const ServerRows: React.FC<{ server: ServerDocument; staleAfterHours: number }> = ({ server, staleAfterHours }) => {
+  const name = (
+    <th scope="row" translate="no">
+      {server.name}
+    </th>
+  );
+  const state = serverState(server, staleAfterHours, new Date());
+
+  if (state !== 'measured' || server.disks.length === 0) {
+    const lastSeen = server.measuredAt ? `Last measured ${formatTime(server.measuredAt)}. ` : '';
+    const reason = server.error ? `${server.error.reason}. ${server.error.detail}` : '';
+    const label = { unsupported: 'Not supported', stale: 'No recent data', measured: 'Nothing monitored' }[state];
+    const text =
+      state === 'unsupported' ? `${server.os} servers cannot be measured yet.` : `${lastSeen}${reason}`;
+    return (
+      <tr>
+        {name}
+        <td>—</td>
+        <td>
+          <Badge status="unknown" label={label} />
+        </td>
+        <td colSpan={4} className="sk-reason">
+          {text}
+        </td>
+      </tr>
+    );
+  }
+  return server.disks.map((disk) => (
+    <tr key={disk.path}>
+      {name}
+      <td className="sk-mono" translate="no">
+        {disk.path}
+      </td>
+      <td>
+        <Badge status={disk.status} />
+      </td>
+      <td className="sk-right">
+        {disk.freePercent === null ? 'Not measured' : `${disk.freePercent.toFixed(1)}%`}
+      </td>
+      <td className="sk-right">{formatGb(disk.freeBytes)}</td>
+      <td className="sk-right">{formatGb(disk.totalBytes)}</td>
+      <td>{formatTime(server.measuredAt!)}</td>
+    </tr>
+  ));
+};
+
+export const App: React.FC<{ load: () => Promise<MonitorData | null> }> = ({ load }) => {
+  const [data, setData] = useState<MonitorData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async (definitionId: number) => {
-    if (!backend.current) return;
+  const refresh = useCallback(async () => {
     setLoading(true);
-    setError(null);
     try {
-      setCollected(await collectSnapshots(backend.current.client, definitionId, []));
+      setData(await load());
+      setError(null);
     } catch (cause) {
-      setError(messageOf(cause));
+      setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [load]);
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const connected = await connect();
-        const [loadedSettings, loadedDefinitions] = await Promise.all([
-          connected.loadSettings(),
-          connected.client.listDefinitions(),
-        ]);
-        if (cancelled) return;
-        backend.current = connected;
-        setSettings(loadedSettings);
-        setDefinitions(loadedDefinitions);
-        if (loadedSettings.definitionId !== null) await refresh(loadedSettings.definitionId);
-        else setLoading(false);
-      } catch (cause) {
-        if (cancelled) return;
-        setError(messageOf(cause));
-        setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [connect, refresh]);
-
-  const selectPipeline = async (definitionId: number) => {
-    if (!backend.current || !settings) return;
-    // Servers belong to the pipeline that reported them.
-    const next = { ...settings, definitionId, knownServers: [] };
-    setSettings(next);
-    setCollected(null);
-    await refresh(definitionId);
-    try {
-      await backend.current.saveSettings(next);
-    } catch (cause) {
-      setError(`The pipeline selection could not be saved: ${messageOf(cause)}`);
-    }
-  };
-
-  const definitionId = settings?.definitionId ?? null;
+    void refresh();
+  }, [refresh]);
 
   return (
     <div className="sk-shell">
       <header className="sk-header">
         <h1 className="sk-page-title">Storage Monitor</h1>
         <div className="sk-header-actions">
-          <label htmlFor="pipeline">Monitoring pipeline</label>
-          <select
-            id="pipeline"
-            className="sk-select"
-            disabled={!settings}
-            value={definitionId ?? ''}
-            onChange={(event) => void selectPipeline(Number(event.target.value))}
-          >
-            <option value="" disabled>
-              Select a pipeline…
-            </option>
-            {definitions.map((definition) => (
-              <option key={definition.id} value={definition.id}>
-                {definition.name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className="sk-btn"
-            disabled={loading || definitionId === null}
-            onClick={() => definitionId !== null && void refresh(definitionId)}
-          >
+          {data && <span>Last run {formatTime(data.summary.runAt)}</span>}
+          <button type="button" className="sk-btn" disabled={loading} onClick={() => void refresh()}>
             {loading ? 'Loading…' : 'Refresh'}
           </button>
         </div>
@@ -122,22 +104,22 @@ export const App: React.FC<{ connect: () => Promise<Backend> }> = ({ connect }) 
             {error}
           </p>
         )}
-        {collected && collected.warnings.length > 0 && (
+        {data && data.warnings.length > 0 && (
           <ul className="sk-message sk-message-warning" aria-label="Warnings">
-            {collected.warnings.map((warning) => (
+            {data.warnings.map((warning) => (
               <li key={warning}>{warning}</li>
             ))}
           </ul>
         )}
-        {settings && definitionId === null && (
-          <p className="sk-empty">Select the pipeline that runs the StorageKeeperMonitor task.</p>
-        )}
-        {collected && collected.snapshots.length === 0 && !loading && (
+        {!data && !loading && !error && (
           <p className="sk-empty">
-            No measurements were found in the last 50 runs of this pipeline. Run it once, then refresh.
+            No measurements yet. Run <code>StorageMonitor.ps1 -Check</code> on your management server, then refresh.
           </p>
         )}
-        {collected && collected.snapshots.length > 0 && (
+        {data && data.servers.length === 0 && (
+          <p className="sk-empty">The last run found no server in the agent pools.</p>
+        )}
+        {data && data.servers.length > 0 && (
           <div className="sk-table-scroll">
             <table className="sk-table">
               <thead>
@@ -152,29 +134,9 @@ export const App: React.FC<{ connect: () => Promise<Backend> }> = ({ connect }) 
                 </tr>
               </thead>
               <tbody>
-                {collected.snapshots.flatMap(({ snapshot, run }) =>
-                  snapshot.disks.map((disk) => (
-                    <tr key={`${snapshot.server} ${disk.path}`}>
-                      <th scope="row" translate="no">{snapshot.server}</th>
-                      <td className="sk-mono" translate="no">{disk.path}</td>
-                      <td>
-                        <span className={`sk-badge sk-badge-${disk.status}`}>
-                          {STATUS_LABELS[disk.status]}
-                        </span>
-                      </td>
-                      <td className="sk-right">
-                        {disk.freePercent === null ? 'Not measured' : `${disk.freePercent.toFixed(1)}%`}
-                      </td>
-                      <td className="sk-right">{formatGb(disk.freeBytes)}</td>
-                      <td className="sk-right">{formatGb(disk.totalBytes)}</td>
-                      <td>
-                        <a href={run.webUrl} target="_blank" rel="noreferrer">
-                          {formatTime(snapshot.measuredAt)}
-                        </a>
-                      </td>
-                    </tr>
-                  ))
-                )}
+                {data.servers.map((server) => (
+                  <ServerRows key={server.id} server={server} staleAfterHours={data.summary.staleAfterHours} />
+                ))}
               </tbody>
             </table>
           </div>

@@ -55,7 +55,11 @@ function Read-ServerDisks {
         }
     }
     $parallel = [Math]::Min($Servers.Count, $script:MaximumParallelReads)
-    $pool = [runspacefactory]::CreateRunspacePool(1, $parallel)
+    # Loaded up front: runspaces that look for the same command at the same time sometimes miss it.
+    $state = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
+    $cim = Get-Command -Name Get-CimInstance -ErrorAction Ignore
+    if ($cim) { $state.ImportPSModule($cim.ModuleName) }
+    $pool = [runspacefactory]::CreateRunspacePool(1, $parallel, $state, $Host)
     $pool.Open()
     $jobs = foreach ($server in $Servers) {
         $shell = [powershell]::Create()

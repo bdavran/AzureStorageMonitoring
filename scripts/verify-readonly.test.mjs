@@ -3,56 +3,63 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkScopes, findViolations } from './verify-readonly.mjs';
+import { checkScopes, findCollectorViolations, findPageViolations, findWriteRequests } from './verify-readonly.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const scan = (text) => findViolations([{ path: 'a.ts', text }]);
 
-function productionSources(dir) {
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) return productionSources(full);
-    if (!/\.tsx?$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name)) return [];
-    return [{ path: path.relative(root, full), text: fs.readFileSync(full, 'utf8') }];
+function sources(dir, wanted) {
+  return fs.readdirSync(path.join(root, dir), { withFileTypes: true, recursive: true }).flatMap((entry) => {
+    const file = path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/');
+    return entry.isFile() && wanted(file) ? [{ path: file, text: fs.readFileSync(path.join(root, file), 'utf8') }] : [];
   });
 }
+const collector = sources('collector', (f) => f.endsWith('.ps1') && !f.includes('/tests/'));
+const page = sources('hub/src', (f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.includes('/dev/'));
 
 for (const text of [
-  'fs.rmSync(p)',
-  'await fs.promises.unlink(p)',
-  'fs.promises.rm(p, { recursive: true })',
-  "import { unlink as u } from 'node:fs/promises'",
-  "fetch(u, { method: 'DELETE' })",
-  'fetch(u, { method: "POST" })',
-  'exec("Remove-Item C:\\\\x")',
-  "exec('rm -rf /x')",
+  'Remove-Item C:\\x',
+  '[IO.File]::Delete($p)',
+  'Get-ChildItem | rm -Recurse',
+  'Invoke-Command -ComputerName $s { }',
+  'New-PSSession $s',
+  'Invoke-CimMethod -Name Create',
+  'Set-CimInstance $d',
+  'Restart-Computer $s',
+  'Invoke-Expression $x',
+  '$name.ToUpper()',
+  'Write-Host "bo\u015f"',
 ]) {
-  test(`rejects ${text}`, () => assert.equal(scan(text).length, 1));
+  test(`collector: rejects ${text}`, () => assert.equal(findCollectorViolations([{ path: 'a', text }]).length, 1));
 }
 
-test('allows renaming and reading', () => {
-  assert.deepEqual(scan('fs.renameSync(a, b); fs.promises.opendir(c); confirm("x")'), []);
+for (const text of ["fetch(u, { method: 'DELETE' })", 'fetch(u, { method: "post" })', 'manager.setValue(k, v)', 'manager.deleteDocument(c, d)']) {
+  test(`page: rejects ${text}`, () => assert.equal(findPageViolations([{ path: 'a', text }]).length, 1));
+}
+
+test('allows reading', () => {
+  assert.deepEqual(findCollectorViolations([{ path: 'a', text: 'Get-CimInstance Win32_LogicalDisk; $shell.BeginStop($null, $null); $x.ToUpperInvariant()' }]), []);
+  assert.deepEqual(findPageViolations([{ path: 'a', text: 'manager.getDocuments(c); setData(x)' }]), []);
 });
 
-test('accepts exactly the two read scopes', () => {
-  assert.deepEqual(checkScopes({ scopes: ['vso.build', 'vso.agentpools'] }), []);
+test('the collector reads only, and runs one kind of command against servers', () => {
+  assert.ok(collector.length >= 6, 'collector sources not found');
+  assert.deepEqual(findCollectorViolations(collector), []);
+  assert.deepEqual(collector.filter((f) => /-(?:ComputerName|CimSession)\b/.test(f.text)).map((f) => f.path), ['collector/lib/Disks.ps1']);
 });
 
-test('reports both the extra and the missing scope', () => {
-  assert.equal(checkScopes({ scopes: ['vso.build_execute', 'vso.agentpools'] }).length, 2);
+test('the collector writes only to the data store of this extension', () => {
+  assert.deepEqual(findWriteRequests(collector), ['collector/lib/AzureDevOps.ps1: Put']);
+  const callers = collector.flatMap((f) => f.text.match(/^.*-PutBody\b.*$/gm) ?? []);
+  assert.equal(callers.length, 1);
+  assert.match(callers[0], /\$CollectionUrl\/\$script:DocumentsPath/);
 });
 
-test('production code never deletes and never sends write requests', () => {
-  const files = [
-    ...productionSources(path.join(root, 'tasks')).filter((f) => !f.path.includes('node_modules')),
-    ...productionSources(path.join(root, 'hub', 'src')),
-  ];
-  assert.ok(files.length > 0, 'no source files found');
-  assert.deepEqual(findViolations(files), []);
+test('the page never writes', () => {
+  assert.ok(page.length > 0, 'page sources not found');
+  assert.deepEqual(findPageViolations(page), []);
 });
 
-test('the manifest asks only for read scopes', () => {
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'vss-extension.json'), 'utf8'));
-  assert.deepEqual(checkScopes(manifest), []);
+test('the manifest asks for nothing but reading its own data', () => {
+  assert.deepEqual(checkScopes({ scopes: ['vso.build'] }), ['unexpected scope vso.build']);
+  assert.deepEqual(checkScopes(JSON.parse(fs.readFileSync(path.join(root, 'vss-extension.json'), 'utf8'))), []);
 });

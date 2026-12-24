@@ -1,10 +1,9 @@
-import { Backend } from '../services/backend';
-import { Settings } from '../services/settings';
-import { DiskSnapshot, DiskStatus, Snapshot } from '../types';
+import { DiskReading, DiskStatus, MonitorData, ServerDocument } from '../types';
 
 const GB = 1024 ** 3;
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 
-function disk(path: string, totalGb: number, freeGb: number, status: DiskStatus): DiskSnapshot {
+function disk(path: string, totalGb: number, freeGb: number, status: DiskStatus): DiskReading {
   return {
     path,
     totalBytes: totalGb * GB,
@@ -15,50 +14,48 @@ function disk(path: string, totalGb: number, freeGb: number, status: DiskStatus)
   };
 }
 
-function snapshot(server: string, hoursAgo: number, disks: DiskSnapshot[]): Snapshot {
+function server(name: string, disks: DiskReading[], overrides: Partial<ServerDocument> = {}): ServerDocument {
   return {
-    schemaVersion: 1,
-    server,
-    agent: `${server}-AGENT`,
-    pool: 'Default',
-    os: 'Windows_NT 10.0.20348 (x64)',
-    measuredAt: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
-    historyAvailable: false,
-    thresholds: { warningFreePercent: 15, criticalFreePercent: 10 },
+    id: name,
+    name,
+    pools: ['Default'],
+    os: 'Windows_NT',
+    supported: true,
+    lastAttemptAt: hoursAgo(0.2),
+    measuredAt: hoursAgo(0.2),
+    error: null,
     disks,
-    folders: [],
+    ...overrides,
   };
 }
 
-const SNAPSHOTS = [
-  snapshot('DEMO-WEB-01', 1, [disk('C:', 200, 96, 'healthy'), disk('D:', 500, 31, 'critical')]),
-  snapshot('DEMO-BUILD-02', 72, [disk('C:', 250, 55, 'healthy')]),
-  snapshot('DEMO-SQL-03', 1, [
-    disk('C:', 120, 16, 'warning'),
-    { path: 'E:', totalBytes: null, freeBytes: null, freePercent: null, status: 'unknown', history: [] },
-  ]),
-];
+const unreadable: DiskReading = {
+  path: 'E:', totalBytes: null, freeBytes: null, freePercent: null, status: 'unknown', history: [],
+};
 
-/** Local development only. Never part of the packaged extension. */
-export function createDemoBackend(): Backend {
-  let settings: Settings = { definitionId: 7, staleHours: 10, knownServers: [] };
+/** Local development only. Never part of the packaged extension. Add ?empty for the first-run page. */
+export async function loadDemoData(): Promise<MonitorData | null> {
+  if (window.location.search === '?empty') return null;
+  const servers = [
+    server('DEMO-BUILD-02', [], {
+      measuredAt: null,
+      error: { reason: 'WinRM did not answer', detail: 'The WinRM client cannot complete the operation.' },
+    }),
+    server('DEMO-LINUX-04', [], { os: 'Linux', supported: false, lastAttemptAt: null, measuredAt: null }),
+    server('DEMO-SQL-03', [disk('C:', 120, 16, 'warning'), unreadable]),
+    server('DEMO-WEB-01', [disk('C:', 200, 96, 'healthy'), disk('D:', 500, 31, 'critical')]),
+  ];
   return {
-    client: {
-      listDefinitions: async () => [
-        { id: 7, name: 'storage-monitor' },
-        { id: 8, name: 'website-ci' },
-      ],
-      listRuns: async (definitionId) =>
-        definitionId === 7
-          ? [{ id: 1, number: '20261224.1', status: 'completed', queuedAt: '', webUrl: '#run' }]
-          : [],
-      listSnapshots: async () =>
-        SNAPSHOTS.map((s) => ({ name: `${s.server}.json`, timelineId: 't', recordId: 'r' })),
-      getSnapshot: async (_run, ref) => SNAPSHOTS.find((s) => `${s.server}.json` === ref.name),
+    summary: {
+      id: '_summary',
+      schemaVersion: 1,
+      runAt: hoursAgo(0.2),
+      thresholds: { warningFreePercent: 15, criticalFreePercent: 10 },
+      staleAfterHours: 3,
+      servers: servers.map((s) => s.id),
+      warnings: [],
     },
-    loadSettings: async () => settings,
-    saveSettings: async (next) => {
-      settings = next;
-    },
+    servers,
+    warnings: ['Agent DEMO-NEW in pool Default has not reported its computer name.'],
   };
 }

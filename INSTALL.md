@@ -1,74 +1,61 @@
-# StorageKeeper Monitor: Kurulum
+# StorageKeeper Monitor: Deneme kurulumu
 
-Eklenti yalnızca okur. Dosya veya build silmez, build silme izni istemez.
+Bu sürüm (0.2.0) uzaktan okumanın ortamınızda çalışıp çalışmadığını gösterir. Geçmiş, grafik ve e-posta henüz yoktur.
+
+İki parça vardır:
+
+- **Betik:** bir yönetim sunucusunda çalışır, diskleri uzaktan okur.
+- **Eklenti:** sonucu Azure DevOps'ta gösterir.
+
+Betik sunucularda hiçbir şeyi değiştirmez ve pipeline başlatmaz.
 
 ## Gerekenler
 
-- Azure DevOps Server 2020 veya üstü, ya da Azure DevOps Services
-- Eklenti kurma yetkisi (Project Collection Administrator)
-- 2.206.1 veya daha yeni bir self-hosted agent (Windows veya Linux)
+- Azure DevOps Server 2020 veya üstü
+- Windows PowerShell 5.1 bulunan, etki alanına üye bir yönetim sunucusu. Üzerinde build agent'ı olmaması önerilir.
+- Hedef sunucularda WinRM açık olmalıdır (TCP 5985).
+- Betiği çalıştıran hesap hedef sunucularda disk bilgisini okuyabilmeli ve Azure DevOps'ta agent havuzlarını görebilmelidir.
 
-## 1. Paketi yükleyin
+## 1. Eklentiyi kurun
 
-**Azure DevOps Server**
+1. `https://<sunucu>/_gallery/manage` adresinde **Upload new extension** ile `.vsix` dosyasını yükleyin.
+2. Eklentiyi, ekranı görmek istediğiniz koleksiyona kurun.
 
-1. `https://<sunucu>/_gallery/manage` adresini açın.
-2. **Upload new extension** ile `.vsix` dosyasını yükleyin.
-3. Eklentiyi açıp **Install** ile koleksiyonunuza kurun.
+## 2. Betiği yerleştirin
 
-**Azure DevOps Services**
+1. Zip dosyasını yönetim sunucusunda `C:\` altına açın. `C:\StorageMonitor` klasörü oluşur.
+2. `config.sample.json` dosyasını aynı klasöre `config.json` adıyla kopyalayın.
+3. `collectionUrl` değerine eklentiyi kurduğunuz koleksiyonun adresini yazın.
 
-Bulutta paketin kendi publisher kimliğinizi taşıması gerekir.
+Diğer ayarlar isteğe bağlıdır. `pools` boşsa bütün havuzlar okunur. `excludeDisks` değerleri `"SUNUCU/E:"` biçimindedir.
 
-1. [Marketplace yönetim sayfasında](https://marketplace.visualstudio.com/manage) bir publisher oluşturun.
-2. Paketi kendi kimliğinizle üretin:
+## 3. Çalıştırın
 
-   ```bash
-   npm run install:all
-   ```
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\StorageMonitor\StorageMonitor.ps1 -Check
+```
 
-   ```bash
-   npm run package:vsix -- --publisher <publisher-kimliginiz>
-   ```
+Her adım `OK` veya `FAILED` ile listelenir, altında disk tablosu görünür.
 
-3. Paketi aynı sayfadan yükleyin ve **Share** ile organizasyonunuza açın. Paket herkese açık yayınlanmaz.
-4. **Organization settings → Extensions → Shared** altından kurun.
+## 4. Ekranı açın
 
-## 2. İzleme pipeline'ını oluşturun
+Projede **Pipelines → Storage Monitor** sayfasını açın. Aynı diskler görünmelidir.
 
-1. [azure-pipelines.sample.yml](azure-pipelines.sample.yml) dosyasını bir repoya ekleyin.
-2. `servers` listesine agent adlarını yazın. Adlar **Project settings → Agent pools → Agents** altındakiyle aynı olmalıdır.
-3. `pool` ve `logPaths` değerlerini kendinize göre değiştirin.
-4. Bu dosyadan bir pipeline oluşturup bir kez elle çalıştırın.
-
-Zamanlama 4 saatte birdir ve saatler UTC'dir. Varsayılan dalınız `main` değilse `branches` altını değiştirin.
-
-## 3. Ekranı açın
-
-Projede **Pipelines → Storage Monitor** sayfasını açın ve izleme pipeline'ını seçin. Seçim proje için kaydedilir ve herkes için geçerlidir.
-
-## 4. Bildirimi açın
-
-Boş alan %10'un altına inince o sunucunun job'ı başarısız olur ve Azure DevOps'un standart "build failed" bildirimi devreye girer. Aynı disk için 24 saatte bir yinelenir, aradaki çalışmalar "succeeded with issues" biter.
-
-Zamanlanmış çalışmalarda e-postanın ekibe gitmesi için:
-
-1. **Project settings → Notifications → New subscription** ile **Build → A build fails** seçin.
-2. Alıcı ekibi belirleyin ve filtreye izleme pipeline'ını ekleyin.
-3. Azure DevOps Server kullanıyorsanız sunucuda SMTP ayarlı olmalıdır.
-
-Agent tamamen kapalıysa görev çalışmaz ve e-posta gitmez.
-
-## Sunucuda tutulan dosya
-
-Görev, 90 günlük disk geçmişini agent'ın kurulu olduğu klasörde `_storagemonitor/state.json` dosyasında tutar. Sunucuya kalıcı olarak yazdığı tek dosya budur. Agent hesabı bu klasöre yazamıyorsa ölçüm yine gelir, ancak geçmiş tutulmaz ve kritik disk her çalışmada bildirim üretir.
+Betik kendiliğinden çalışmaz. 3 saat sonra sunucular "No recent data" olur, bu beklenen davranıştır.
 
 ## Sorun giderme
 
-| Belirti | Çözüm |
+| Mesaj | Anlamı ve çözümü |
 |---|---|
-| `No measurements were found` | Doğru pipeline'ı seçtiğinizi ve en az bir job'ın bittiğini kontrol edin. |
-| `HTTP 401` veya `HTTP 403` | Hesabınızın projede build görüntüleme izni olmalıdır. |
-| Job başlamıyor | Agent kapalı olabilir veya adı `servers` listesindekiyle eşleşmiyordur. |
-| Logda `History could not be saved` yazıyor | Agent hesabına agent klasöründe yazma izni verin. |
-| Disk `Unknown` görünüyor | Disk okunamadı. Ayrıntı o çalışmanın logundadır. |
+| `Find servers` FAILED, 401 | Hesap Azure DevOps'a giriş yapamıyor. |
+| `Find servers` FAILED, sunucu bulunamadı | Hesap havuzları göremiyor. Agent pools → Security altında Reader rolü verin. |
+| `Access denied` | Hesap o sunucuda disk bilgisini okuyamıyor. |
+| `WinRM did not answer` | WinRM kapalı, güvenlik duvarı engelliyor veya sunucu kapalı. |
+| `Server is not in a trusted domain` | Sunucu başka bir etki alanında. Tam adını `additionalServers` listesine, kısa adını `excludeServers` listesine ekleyin. |
+| `Publish` FAILED, 404 | Eklenti o koleksiyonda kurulu değil. |
+| `Publish` FAILED, 401 veya 403 | Hesap eklentinin verisine yazamıyor. Mesajın tamamını iletin. |
+| Ekranda `The data could not be read` | Betik yazdı ama eklenti okuyamıyor. Mesajın tamamını iletin. |
+
+## Kaldırma
+
+Eklentiyi koleksiyondan kaldırın ve `C:\StorageMonitor` klasörünü silin. Sunucularda başka iz kalmaz.

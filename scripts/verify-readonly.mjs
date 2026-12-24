@@ -1,24 +1,33 @@
-/** Guards the promise that this extension can only read. Runs as part of `npm test`. */
+/** Guards the promise that this product can only read. Runs as part of `npm test`. */
 
-const REQUIRED_SCOPES = ['vso.build', 'vso.agentpools'];
+const ALLOWED_SCOPES = ['vso.extension.data'];
 
-const FORBIDDEN = [
-  { label: 'file deletion call', pattern: /\b(?:rm|rmdir|unlink|truncate)(?:Sync)?\s*\(/ },
-  { label: 'file deletion import', pattern: /import\s*\{[^}]*\b(?:rm|rmdir|unlink|truncate)(?:Sync)?\b/ },
-  { label: 'deletion shell command', pattern: /Remove-Item|\brm -/ },
-  { label: 'write request', pattern: /['"`](?:POST|PUT|PATCH|DELETE)['"`]/ },
+const PAGE_RULES = [{ label: 'write request', pattern: /['"`](?:POST|PUT|PATCH|DELETE)['"`]|\.(?:set|create|update|delete)(?:Value|Documents?)\b/i }];
+
+const COLLECTOR_RULES = [
+  { label: 'deletes something', pattern: /\bRemove-(?!TypeData\b)\w+|[.:]Delete\(|(?:^|[\s;|&{(])(?:rm|del|rd|rmdir|erase|ri)\s/im },
+  { label: 'runs a command on another server', pattern: /Invoke-Command|\bicm\s|(?:New|Enter)-PSSession|Invoke-Wmi\w+|Invoke-Cim\w+/i },
+  { label: 'changes a server', pattern: /(?:Set|New)-(?:CimInstance|WmiInstance|Service|ItemProperty)|\b(?:Restart|Stop|Start)-\w+/i },
+  { label: 'runs text as code', pattern: /Invoke-Expression|\biex\s/i },
+  { label: 'depends on the language of the server', pattern: /\.To(?:Upper|Lower)\(\)/ },
+  { label: 'is not plain ASCII', pattern: /[^\x00-\x7F]/ },
 ];
 
-export function findViolations(files) {
+const apply = (rules) => (files) =>
+  files.flatMap((file) =>
+    rules.filter((rule) => rule.pattern.test(file.text)).map((rule) => `${file.path}: ${rule.label}`)
+  );
+
+export const findPageViolations = apply(PAGE_RULES);
+export const findCollectorViolations = apply(COLLECTOR_RULES);
+
+/** Every place in the collector that sends a request other than GET. */
+export function findWriteRequests(files) {
   return files.flatMap((file) =>
-    FORBIDDEN.filter((rule) => rule.pattern.test(file.text)).map((rule) => `${file.path}: ${rule.label}`)
+    [...file.text.matchAll(/Method\s*=?\s*['"]?(Post|Put|Patch|Delete|Merge)\b/gi)].map((match) => `${file.path}: ${match[1]}`)
   );
 }
 
 export function checkScopes(manifest) {
-  const scopes = manifest.scopes ?? [];
-  return [
-    ...scopes.filter((s) => !REQUIRED_SCOPES.includes(s)).map((s) => `unexpected scope ${s}`),
-    ...REQUIRED_SCOPES.filter((s) => !scopes.includes(s)).map((s) => `missing scope ${s}`),
-  ];
+  return (manifest.scopes ?? []).filter((s) => !ALLOWED_SCOPES.includes(s)).map((s) => `unexpected scope ${s}`);
 }

@@ -1,16 +1,17 @@
 {
   "name": "storagekeeper-monitor",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Read-only storage monitoring for Azure DevOps self-hosted agents",
+  "description": "Read-only disk monitoring for Azure DevOps agent servers",
   "scripts": {
-    "install:all": "npm --prefix hub install && npm --prefix tasks/StorageKeeperMonitorTask install",
-    "build": "npm --prefix hub run build && npm --prefix tasks/StorageKeeperMonitorTask run build",
-    "typecheck": "npm --prefix hub run typecheck && npm --prefix tasks/StorageKeeperMonitorTask run typecheck",
+    "install:all": "npm --prefix hub ci",
+    "build": "npm --prefix hub run build",
+    "typecheck": "npm --prefix hub run typecheck",
     "test:collector": "pwsh -NoProfile -Command \"Invoke-Pester collector/tests -CI\"",
     "test:readonly": "node --test scripts/verify-readonly.test.mjs",
-    "test": "npm run test:readonly && npm --prefix hub run test && npm --prefix tasks/StorageKeeperMonitorTask run test",
+    "test:hub": "npm --prefix hub run test",
+    "test": "npm run test:readonly && npm run test:hub && npm run test:collector",
     "dev": "npm --prefix hub run dev",
-    "package:vsix": "node scripts/package-vsix.mjs"
+    "package": "node scripts/package.mjs"
   }
 }
