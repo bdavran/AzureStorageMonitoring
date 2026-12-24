@@ -1,0 +1,45 @@
+{
+  "manifestVersion": 1,
+  "id": "storagekeeper-monitor",
+  "name": "StorageKeeper Monitor",
+  "version": "0.1.0",
+  "publisher": "storagekeeper",
+  "public": false,
+  "targets": [{ "id": "Microsoft.VisualStudio.Services" }],
+  "description": "Read-only disk and folder monitoring for Azure DevOps self-hosted agents. Never deletes files or builds.",
+  "categories": ["Azure Pipelines"],
+  "tags": ["monitoring", "disk space", "self-hosted agent", "storage"],
+  "icons": { "default": "static/images/logo.png" },
+  "content": { "details": { "path": "overview.md" } },
+  "links": {
+    "repository": { "uri": "https://github.com/bdavran/AzureStorageMonitoring" },
+    "issues": { "uri": "https://github.com/bdavran/AzureStorageMonitoring/issues" }
+  },
+  "scopes": ["vso.build", "vso.agentpools"],
+  "contributions": [
+    {
+      "id": "storage-monitor-hub",
+      "type": "ms.vss-web.hub",
+      "description": "Disk and folder usage of self-hosted agents",
+      "targets": ["ms.vss-build-web.build-hub-group"],
+      "properties": {
+        "name": "Storage Monitor",
+        "order": 96,
+        "uri": "dist/hub/index.html",
+        "icon": "static/images/logo.png"
+      }
+    },
+    {
+      "id": "storage-monitor-task",
+      "type": "ms.vss-distributed-task.task",
+      "description": "Measures disks and folders on a self-hosted agent",
+      "targets": ["ms.vss-distributed-task.tasks"],
+      "properties": { "name": "tasks/StorageKeeperMonitorTask" }
+    }
+  ],
+  "files": [
+    { "path": "dist/hub", "addressable": true },
+    { "path": "static/images", "addressable": true },
+    { "path": "tasks/StorageKeeperMonitorTask", "addressable": false }
+  ]
+}

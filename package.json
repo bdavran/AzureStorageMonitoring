@@ -1,0 +1,13 @@
+{
+  "name": "storagekeeper-monitor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read-only storage monitoring for Azure DevOps self-hosted agents",
+  "scripts": {
+    "install:all": "npm --prefix tasks/StorageKeeperMonitorTask install",
+    "build": "npm --prefix tasks/StorageKeeperMonitorTask run build",
+    "typecheck": "npm --prefix tasks/StorageKeeperMonitorTask run typecheck",
+    "test:readonly": "node --test scripts/verify-readonly.test.mjs",
+    "test": "npm run test:readonly && npm --prefix tasks/StorageKeeperMonitorTask run test"
+  }
+}

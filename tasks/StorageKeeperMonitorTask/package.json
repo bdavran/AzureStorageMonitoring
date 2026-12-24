@@ -1,0 +1,20 @@
+{
+  "name": "storagekeeper-monitor-task",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Azure Pipelines task that measures disks and folders without changing them",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "azure-pipelines-task-lib": "^4.17.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}
