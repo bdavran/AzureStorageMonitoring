@@ -4,6 +4,8 @@ param($Server, $TimeoutSeconds)
 Get-CimInstance -ClassName Win32_LogicalDisk -Filter 'DriveType=3' -ComputerName $Server -OperationTimeoutSec $TimeoutSeconds -ErrorAction Stop
 '@
 
+$script:AddressResolver = 'param($Server) [Net.Dns]::GetHostAddresses($Server) | ForEach-Object { $_.IPAddressToString }'
+
 $script:FailureReasons = @{
     '0x80070005' = 'Access denied'
     '0x80041003' = 'Access denied'
@@ -25,8 +27,9 @@ function Get-FailureReason {
 }
 
 function New-Failure {
-    param([string]$Reason, [string]$Detail)
+    param([string]$Reason, [string]$Detail, [string]$Ip)
     [pscustomobject]@{
+        ip    = if ($Ip) { $Ip } else { $null }
         disks = @()
         error = [pscustomobject]@{ reason = $Reason; detail = $Detail.Trim() }
     }
@@ -38,20 +41,27 @@ function Read-ServerDisks {
         [string[]]$Servers,
         [Parameter(Mandatory)][int]$TimeoutSeconds,
         [int]$GraceSeconds = 15,
-        [string]$Reader = $script:DiskReader
+        [string]$Reader = $script:DiskReader,
+        [string]$Resolver = $script:AddressResolver
     )
 
     $results = @{}
     if ($Servers.Count -eq 0) { return $results }
 
     $worker = {
-        param($Reader, $Server, $TimeoutSeconds)
+        param($Reader, $Resolver, $Server, $TimeoutSeconds)
+        $ip = $null
+        $resolved = $true
+        try {
+            $ip = & ([scriptblock]::Create($Resolver)) $Server | Where-Object { $_ -match '^\d+(\.\d+){3}$' } | Select-Object -First 1
+        }
+        catch { $resolved = $false }
         try {
             $disks = @(& ([scriptblock]::Create($Reader)) $Server $TimeoutSeconds | Select-Object DeviceID, Size, FreeSpace)
-            [pscustomobject]@{ disks = $disks; errorId = $null; message = $null }
+            [pscustomobject]@{ ip = $ip; resolved = $resolved; disks = $disks; errorId = $null; message = $null }
         }
         catch {
-            [pscustomobject]@{ disks = @(); errorId = $_.FullyQualifiedErrorId; message = $_.Exception.Message }
+            [pscustomobject]@{ ip = $ip; resolved = $resolved; disks = @(); errorId = $_.FullyQualifiedErrorId; message = $_.Exception.Message }
         }
     }
     $parallel = [Math]::Min($Servers.Count, $script:MaximumParallelReads)
@@ -64,7 +74,7 @@ function Read-ServerDisks {
     $jobs = foreach ($server in $Servers) {
         $shell = [powershell]::Create()
         $shell.RunspacePool = $pool
-        $null = $shell.AddScript($worker.ToString()).AddArgument($Reader).AddArgument($server).AddArgument($TimeoutSeconds)
+        $null = $shell.AddScript($worker.ToString()).AddArgument($Reader).AddArgument($Resolver).AddArgument($server).AddArgument($TimeoutSeconds)
         [pscustomobject]@{ server = $server; shell = $shell; handle = $shell.BeginInvoke() }
     }
 
@@ -82,13 +92,14 @@ function Read-ServerDisks {
         $job.shell.Dispose()
         $results[$job.server] =
         if ($output.message) {
-            New-Failure -Reason (Get-FailureReason -ErrorId $output.errorId) -Detail $output.message
+            $reason = if ($output.resolved) { Get-FailureReason -ErrorId $output.errorId } else { 'Server name cannot be resolved' }
+            New-Failure -Reason $reason -Detail $output.message -Ip $output.ip
         }
         elseif ($output.disks.Count -eq 0) {
-            New-Failure -Reason 'No fixed disk found' -Detail 'The server answered but listed no fixed disk.'
+            New-Failure -Reason 'No fixed disk found' -Detail 'The server answered but listed no fixed disk.' -Ip $output.ip
         }
         else {
-            [pscustomobject]@{ disks = $output.disks; error = $null }
+            [pscustomobject]@{ ip = $output.ip; disks = $output.disks; error = $null }
         }
     }
     $results

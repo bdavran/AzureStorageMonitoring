@@ -4,7 +4,7 @@ import { serverState } from './serverState';
 
 const now = new Date('2026-12-24T12:00:00Z');
 const server = (overrides: Partial<ServerDocument>): ServerDocument => ({
-  id: 'A', name: 'A', pools: [], os: 'Windows_NT', supported: true, error: null, disks: [],
+  id: 'A', name: 'A', ip: null, pools: [], os: 'Windows_NT', supported: true, error: null, disks: [],
   lastAttemptAt: '2026-12-24T11:00:00Z',
   measuredAt: '2026-12-24T11:00:00Z',
   ...overrides,

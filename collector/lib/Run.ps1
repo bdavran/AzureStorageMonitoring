@@ -16,12 +16,13 @@ function New-ServerDocument {
     if ($measured) {
         $disks = @($Reading.disks |
                 Where-Object { -not (Test-DiskExcluded -Server $Server.name -Path $_.DeviceID -Config $Config) } |
-                Sort-Object -Property DeviceID |
-                ForEach-Object { ConvertTo-DiskReading -Disk $_ -Config $Config })
+                ForEach-Object { ConvertTo-DiskReading -Disk $_ -Config $Config } |
+                Sort-Object -Property @{ Expression = { $null -eq $_.freePercent } }, freePercent, path)
     }
     [pscustomobject]@{
         id            = $Server.name
         name          = $Server.name
+        ip            = if ($Reading) { $Reading.ip } else { $null }
         pools         = @($Server.pools)
         os            = $Server.os
         supported     = $Server.supported
@@ -52,6 +53,8 @@ function Invoke-StorageMonitor {
     $now = ConvertTo-IsoTime -Time ([DateTime]::UtcNow)
     $steps = @()
     $warnings = @()
+    $notes = @()
+    $poolText = ''
 
     $agents = @()
     $poolError = $null
@@ -59,6 +62,8 @@ function Invoke-StorageMonitor {
         $found = Get-PoolAgents -Config $Config
         $agents = @($found.agents)
         $warnings += $found.warnings
+        $notes += $found.notes
+        $poolText = ", $($found.readablePools) of $($found.poolCount) pool(s) read"
     }
     catch {
         $poolError = "The agent pools could not be read: $($_.Exception.Message)"
@@ -68,7 +73,7 @@ function Invoke-StorageMonitor {
     $warnings += $merged.warnings
     $steps += if ($poolError) { New-Step -Name 'Find servers' -Ok $false -Message $poolError }
     elseif ($merged.servers.Count -eq 0) { New-Step -Name 'Find servers' -Ok $false -Message 'No server was found in the agent pools.' }
-    else { New-Step -Name 'Find servers' -Ok $true -Message "$($merged.servers.Count) server(s) from $($agents.Count) agent(s)" }
+    else { New-Step -Name 'Find servers' -Ok $true -Message "$($merged.servers.Count) server(s) from $($agents.Count) agent(s)$poolText" }
 
     $names = @($merged.servers | Where-Object { $_.supported } | ForEach-Object { $_.name })
     $readings = Read-ServerDisks -Servers $names -TimeoutSeconds $Config.timeoutSeconds
@@ -94,5 +99,5 @@ function Invoke-StorageMonitor {
     }
     foreach ($url in $Config.publishTo) { $steps += Publish-Results -Servers $servers -Summary $summary -CollectionUrl $url }
 
-    [pscustomobject]@{ servers = $servers; summary = $summary; steps = $steps }
+    [pscustomobject]@{ servers = $servers; summary = $summary; steps = $steps; notes = $notes }
 }

@@ -17,7 +17,7 @@
 - Ölçülemeyen değer `null` kalır, asla 0 veya %100 olmaz.
 - Ayar dosyasında parola veya PAT bulunmaz. Bütün bağlantılar betiği çalıştıran Windows hesabıyla yapılır.
 - Manifest yetkisi yalnızca `vso.extension.data`. Pipeline görevi yoktur.
-- Varsayılanlar: uyarı 15, kritik 10, süre sınırı 30 sn, eski veri 3 saat, yineleme 24 saat, günlük rapor 08:00, geçmiş 90 gün.
+- Varsayılanlar: uyarı 15, kritik 10, süre sınırı 15 sn, eski veri 3 saat, yineleme 24 saat, günlük rapor 08:00, geçmiş 90 gün.
 - REST sürümü `6.0`, eklenti verisi `6.0-preview.1`.
 - Ekran ve betik mesajları İngilizce, belgeler Türkçe.
 - **2. görevden sonra dur.** Proje sahibinin denemesi geçmeden 3. göreve başlanmaz.
@@ -38,6 +38,7 @@
 interface ServerDocument {
   id: string;                 // sunucu adı, büyük harf
   name: string;
+  ip: string | null;          // DNS'teki ilk IPv4 adresi
   pools: string[];
   os: string;                 // 'Windows_NT', 'Linux', '' (elle eklenen)
   supported: boolean;
@@ -110,6 +111,13 @@ interface SummaryDocument {
 - [ ] **Step 4:** `npm test`, `npm run typecheck`, `npm run package` → PASS. Paketler: `.vsix` ve `storage-monitor-collector-0.2.0.zip`. İçlerinde test, örnek veri ve görev yok
 - [ ] **Step 5:** Ekranı tarayıcıda kontrol et
 - [ ] **Step 6:** Commit, push, paketleri proje sahibine ver ve **dur**
+
+### Task 2b: Reads aligned with the owner's disk pipeline (2026-12-25)
+
+- [x] Havuzlar `poolType=automation` ile okunur, yapılandırılmamış ve okunamayan havuzlar bildirilir, hiçbiri okunamazsa hata verilir
+- [x] Kapalı agent ölçülür, devre dışı agent atlanır
+- [x] Yalnızca `https` adresi, yinelenen havuz adı reddedilir, 401/403/404 hatasında hesap adı yazılır
+- [x] IP adresi, yukarı yuvarlanan dolu yüzdesi, en dolu disk önce, `-ListPools`
 
 ### Task 3: History and last known values
 

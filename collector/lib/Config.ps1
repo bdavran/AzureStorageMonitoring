@@ -7,7 +7,7 @@ $script:ConfigDefaults = [ordered]@{
     excludeDisks        = @()
     warningFreePercent  = 15
     criticalFreePercent = 10
-    timeoutSeconds      = 30
+    timeoutSeconds      = 15
     staleAfterHours     = 3
 }
 
@@ -16,6 +16,17 @@ function Assert-NumberInRange {
     $isNumber = $Value -is [int] -or $Value -is [long] -or $Value -is [double] -or $Value -is [decimal]
     if (-not $isNumber -or $Value -lt $Minimum -or $Value -gt $Maximum) {
         throw "$Name must be a number from $Minimum to $Maximum."
+    }
+}
+
+# The Windows account signs in at this address, so it has to be encrypted and unambiguous.
+function Assert-CollectionUrl {
+    param([string]$Name, [string]$Url)
+    $uri = $Url -as [Uri]
+    $valid = $uri -and $uri.IsAbsoluteUri -and $uri.Scheme -eq 'https' -and $uri.AbsolutePath.Trim('/') -and
+    -not $uri.UserInfo -and -not $uri.Query -and -not $uri.Fragment
+    if (-not $valid) {
+        throw "$Name must be the https address of a collection, for example https://your-server/YourCollection"
     }
 }
 
@@ -43,11 +54,13 @@ function Read-MonitorConfig {
     $values.collectionUrl = "$($values.collectionUrl)".Trim().TrimEnd('/')
     if ($values.publishTo.Count -eq 0) { $values.publishTo = @($values.collectionUrl) }
     $values.publishTo = @($values.publishTo | ForEach-Object { $_.TrimEnd('/') })
-    if ($values.collectionUrl -notmatch '^https?://[^/]+/.+') {
-        throw 'collectionUrl must be the address of a collection, for example https://your-server/YourCollection'
-    }
-    foreach ($url in $values.publishTo) {
-        if ($url -notmatch '^https?://[^/]+/.+') { throw "publishTo contains an invalid address: $url" }
+    Assert-CollectionUrl -Name 'collectionUrl' -Url $values.collectionUrl
+    foreach ($url in $values.publishTo) { Assert-CollectionUrl -Name 'publishTo' -Url $url }
+
+    $seen = @()
+    foreach ($pool in $values.pools) {
+        if ($seen -contains $pool) { throw "pools lists a pool more than once: $pool" }
+        $seen += $pool
     }
 
     Assert-NumberInRange -Name 'warningFreePercent' -Value $values.warningFreePercent -Minimum 0 -Maximum 100

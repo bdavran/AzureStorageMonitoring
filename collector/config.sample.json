@@ -6,6 +6,6 @@
   "excludeDisks": [],
   "warningFreePercent": 15,
   "criticalFreePercent": 10,
-  "timeoutSeconds": 30,
+  "timeoutSeconds": 15,
   "staleAfterHours": 3
 }

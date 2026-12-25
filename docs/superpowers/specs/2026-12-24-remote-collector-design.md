@@ -16,7 +16,9 @@ Proje sahibi bugün kalan disk alanını, bütün agent havuzlarında tek tek pi
 - **[Ö]** "Ekranda da" sözü, ekranın e-posta raporuna ek olduğu şeklinde yorumlandı. İkisi de yapılacak.
 - **[K]** Yalnızca izleme. Hiçbir dosya veya build silinmez.
 
-Ortam: Azure DevOps Server (şirket içi).
+Ortam: Azure DevOps Server (şirket içi). **[K]** Bütün sunucular aynı etki alanındadır, Linux agent yoktur.
+
+Mevcut pipeline ölçümü agent'ların kullanıcı yeteneklerine (`DiskDetails`, `DiskStatus`, `DiskMeasuredAt`, `ServerIP`) yazıyor. Betik bunları okumaz ve değiştirmez, ikisi yan yana çalışabilir.
 
 ## 2. Hedefler ve sınırlar
 
@@ -90,7 +92,7 @@ Azure DevOps · Pipelines → Storage Monitor
 | `excludeDisks` | boş | `SUNUCU\E:` biçiminde, izlenmeyecek diskler |
 | `warningFreePercent` | `15` | Uyarı eşiği |
 | `criticalFreePercent` | `10` | Kritik eşik |
-| `timeoutSeconds` | `30` | Sunucu başına süre sınırı |
+| `timeoutSeconds` | `15` | Sunucu başına süre sınırı |
 | `staleAfterHours` | `3` | Ölçüm bundan eskiyse güncel sayılmaz |
 | `realertHours` | `24` | Aynı sorun için yeniden e-posta aralığı |
 | `dailyReportHour` | `8` | Günlük raporun yerel saati. `null` ise gönderilmez |
@@ -100,8 +102,11 @@ Geçersiz ayar, ölçüm başlamadan açık bir mesajla betiği durdurur. SMTP s
 
 ## 6. Ölçüm
 
-- **Sunucu listesi:** havuzlardaki agent'ların `Agent.ComputerName` bilgisinden çıkarılır. Aynı makinedeki birden çok agent tek sunucu sayılır. Kapalı veya devre dışı agent'ın sunucusu da ölçülür.
+- **Sunucu listesi:** havuzlardaki agent'ların `Agent.ComputerName` bilgisinden çıkarılır. Aynı makinedeki birden çok agent tek sunucu sayılır. **[K]** Kapalı agent'ın sunucusu ölçülür, devre dışı agent atlanır.
 - **Disk:** `Win32_LogicalDisk`, `DriveType=3`. Sunucular paralel okunur.
+- **Havuzlar:** okuma, proje sahibinin mevcut disk pipeline'ı ile aynıdır: `poolType=automation`, hosted ve deployment havuzları hariç. Bulunamayan veya okunamayan havuz uyarı üretir, diğerleri okunur. Hiçbir havuz okunamazsa adım başarısız olur. 401, 403 ve 404 hatalarında kullanılan hesap yazılır.
+- **IP:** sunucu adının DNS'teki ilk IPv4 adresi.
+- **Dolu yüzdesi** pipeline'daki gibi yukarı yuvarlanır. Diskler en doludan başlayarak sıralanır.
 - **Liste alınamazsa** önceki listeyle devam edilir ve ekranda uyarı görünür.
 
 **Durumlar**

@@ -59,12 +59,14 @@ Describe 'Read-ServerDisks' {
 param($Server, $TimeoutSeconds)
 if ($Server -eq 'DEAD') { Start-Sleep -Seconds 60 }
 if ($Server -eq 'DENIED') { Write-Error -Message 'Zugriff verweigert' -ErrorId 'HRESULT 0x80070005' -ErrorAction Stop }
+if ($Server -eq 'GONE') { throw 'no such host' }
 if ($Server -eq 'EMPTY') { return }
 [pscustomobject]@{ DeviceID = 'C:'; Size = 100; FreeSpace = 50 }
 if ($Server -eq 'TWO') { [pscustomobject]@{ DeviceID = 'D:'; Size = 100; FreeSpace = 50 } }
 '@
         $started = Get-Date
-        $result = Read-ServerDisks -Servers 'ONE', 'DEAD', 'DENIED', 'EMPTY', 'TWO' -TimeoutSeconds 1 -GraceSeconds 2 -Reader $reader
+        $resolver = 'param($Server) if ($Server -notin "TWO", "GONE") { "fe80::1"; "10.0.0.5" } else { throw "unknown host" }'
+        $result = Read-ServerDisks -Servers 'ONE', 'DEAD', 'DENIED', 'EMPTY', 'TWO', 'GONE' -TimeoutSeconds 1 -GraceSeconds 2 -Reader $reader -Resolver $resolver
         $elapsed = ((Get-Date) - $started).TotalSeconds
     }
 
@@ -77,9 +79,20 @@ if ($Server -eq 'TWO') { [pscustomobject]@{ DeviceID = 'D:'; Size = 100; FreeSpa
         $result['DEAD'].disks.Count | Should -Be 0
     }
 
+    It 'reports the IPv4 address, also for a server that refuses access' {
+        $result['ONE'].ip | Should -Be '10.0.0.5'
+        $result['DENIED'].ip | Should -Be '10.0.0.5'
+        $result['TWO'].ip | Should -Be $null
+        $result['DEAD'].ip | Should -Be $null
+    }
+
     It 'keeps the reason and the original text of an error' {
         $result['DENIED'].error.reason | Should -Be 'Access denied'
         $result['DENIED'].error.detail | Should -Be 'Zugriff verweigert'
+    }
+
+    It 'says so when the name does not exist' {
+        $result['GONE'].error.reason | Should -Be 'Server name cannot be resolved'
     }
 
     It 'does not call a server without disks measured' {

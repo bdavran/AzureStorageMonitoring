@@ -18,6 +18,7 @@ function server(name: string, disks: DiskReading[], overrides: Partial<ServerDoc
   return {
     id: name,
     name,
+    ip: '192.0.2.10',
     pools: ['Default'],
     os: 'Windows_NT',
     supported: true,
@@ -43,7 +44,7 @@ export async function loadDemoData(): Promise<MonitorData | null> {
     }),
     server('DEMO-LINUX-04', [], { os: 'Linux', supported: false, lastAttemptAt: null, measuredAt: null }),
     server('DEMO-SQL-03', [disk('C:', 120, 16, 'warning'), unreadable]),
-    server('DEMO-WEB-01', [disk('C:', 200, 96, 'healthy'), disk('D:', 500, 31, 'critical')]),
+    server('DEMO-WEB-01', [disk('D:', 500, 31, 'critical'), disk('C:', 200, 96, 'healthy')]),
   ];
   return {
     summary: {

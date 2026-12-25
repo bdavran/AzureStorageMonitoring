@@ -13,7 +13,7 @@ Describe 'Read-MonitorConfig' {
         $config = Read-Text "{ $url }"
         $config.warningFreePercent | Should -Be 15
         $config.criticalFreePercent | Should -Be 10
-        $config.timeoutSeconds | Should -Be 30
+        $config.timeoutSeconds | Should -Be 15
         $config.staleAfterHours | Should -Be 3
         $config.pools.Count | Should -Be 0
         $config.publishTo | Should -Be @('https://ado.example/Main')
@@ -29,6 +29,10 @@ Describe 'Read-MonitorConfig' {
     It 'refuses <Name>' -ForEach @(
         @{ Name = 'a missing address'; Text = '{}'; Message = '*collectionUrl*' }
         @{ Name = 'an address without protocol'; Text = '{ "collectionUrl": "ado.example/Main" }'; Message = '*collectionUrl*' }
+        @{ Name = 'an unencrypted address'; Text = '{ "collectionUrl": "http://ado.example/Main" }'; Message = '*https*' }
+        @{ Name = 'an address with a password'; Text = '{ "collectionUrl": "https://me:secret@ado.example/Main" }'; Message = '*collectionUrl*' }
+        @{ Name = 'an address with a query'; Text = '{ "collectionUrl": "https://ado.example/Main?a=b" }'; Message = '*collectionUrl*' }
+        @{ Name = 'a pool listed twice'; Text = '{ "collectionUrl": "https://a/b", "pools": ["Default", "default"] }'; Message = '*more than once*default*' }
         @{ Name = 'broken JSON'; Text = '{ "collectionUrl": '; Message = '*not valid JSON*' }
         @{ Name = 'an unknown setting'; Text = '{ "collectionUrl": "https://a/b", "warningPercent": 5 }'; Message = '*Unknown setting*warningPercent*' }
         @{ Name = 'critical above warning'; Text = '{ "collectionUrl": "https://a/b", "criticalFreePercent": 20 }'; Message = '*criticalFreePercent*' }

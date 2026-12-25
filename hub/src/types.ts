@@ -23,6 +23,8 @@ export interface DiskReading {
 export interface ServerDocument {
   id: string;
   name: string;
+  /** IPv4 address that the management server resolved */
+  ip: string | null;
   pools: string[];
   os: string;
   supported: boolean;

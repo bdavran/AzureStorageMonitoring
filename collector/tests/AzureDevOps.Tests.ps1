@@ -3,6 +3,27 @@ BeforeAll {
     $config = [pscustomobject]@{ collectionUrl = 'https://ado.example/My Collection'; pools = @() }
 }
 
+Describe 'Get-AgentPools' {
+    It 'asks for automation pools and leaves out hosted and deployment pools' {
+        Mock Invoke-RestMethod {
+            [pscustomobject]@{ value = @(
+                    [pscustomobject]@{ id = 1; name = 'Default'; isHosted = $false; poolType = 'automation' }
+                    [pscustomobject]@{ id = 2; name = 'Azure Pipelines'; isHosted = $true; poolType = 'automation' }
+                    [pscustomobject]@{ id = 3; name = 'Targets'; isHosted = $false; poolType = 'deployment' })
+            }
+        }
+        @(Get-AgentPools -Config $config).name | Should -Be @('Default')
+        Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
+            $Uri -eq 'https://ado.example/My Collection/_apis/distributedtask/pools?poolType=automation&api-version=6.0'
+        }
+    }
+
+    It 'refuses an answer that is not a list' {
+        Mock Invoke-RestMethod { [pscustomobject]@{ message = 'odd' } }
+        { Get-AgentPools -Config $config } | Should -Throw '*list of agent pools*'
+    }
+}
+
 Describe 'Get-PoolAgents' {
     BeforeEach {
         Mock Invoke-RestMethod {
@@ -10,32 +31,48 @@ Describe 'Get-PoolAgents' {
                 '*/pools[?]*' {
                     [pscustomobject]@{ value = @(
                             [pscustomobject]@{ id = 1; name = 'Default'; isHosted = $false }
-                            [pscustomobject]@{ id = 2; name = 'Azure Pipelines'; isHosted = $true }
                             [pscustomobject]@{ id = 3; name = 'Release'; isHosted = $false })
                     }
                 }
-                '*/pools/1/*' { [pscustomobject]@{ value = @([pscustomobject]@{ name = 'a' }, [pscustomobject]@{ name = 'b' }) } }
+                '*/pools/1/*' {
+                    [pscustomobject]@{ value = @(
+                            [pscustomobject]@{ name = 'a'; enabled = $true; status = 'online' }
+                            [pscustomobject]@{ name = 'b'; enabled = $true; status = 'offline' }
+                            [pscustomobject]@{ name = 'c'; enabled = $false; status = 'online' })
+                    }
+                }
                 '*/pools/3/*' { throw 'no access' }
             }
         }
     }
 
-    It 'reads the agents of every own pool and goes on when one pool is closed' {
+    It 'keeps offline agents, leaves disabled ones out and goes on when one pool is closed' {
         $result = Get-PoolAgents -Config $config
         $result.agents.agent.name | Should -Be @('a', 'b')
         $result.agents.pool | Should -Be @('Default', 'Default')
+        $result.poolCount | Should -Be 2
+        $result.readablePools | Should -Be 1
         $result.warnings | Should -BeLike '*Release*no access*'
-        Should -Invoke Invoke-RestMethod -Times 0 -ParameterFilter { $Uri -like '*/pools/2/*' }
+        $result.notes | Should -BeLike '*Default / c*disabled*'
         Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
             $Uri -eq 'https://ado.example/My Collection/_apis/distributedtask/pools/1/agents?includeCapabilities=true&api-version=6.0'
         }
     }
 
-    It 'reads only the chosen pools and names one that does not exist' {
+    It 'reads only the chosen pools, warns about a missing one and names the others' {
         $chosen = [pscustomobject]@{ collectionUrl = $config.collectionUrl; pools = @('default', 'Typo') }
         $result = Get-PoolAgents -Config $chosen
         $result.agents.Count | Should -Be 2
+        $result.poolCount | Should -Be 2
         $result.warnings | Should -BeLike '*Typo*'
+        ($result.notes -join ' ') | Should -BeLike '*not in the settings*Release*'
+    }
+
+    It 'fails when not a single pool can be read' {
+        { Get-PoolAgents -Config ([pscustomobject]@{ collectionUrl = $config.collectionUrl; pools = @('Release') }) } |
+            Should -Throw '*no access*'
+        { Get-PoolAgents -Config ([pscustomobject]@{ collectionUrl = $config.collectionUrl; pools = @('Typo') }) } |
+            Should -Throw '*None of the pools*'
     }
 }
 
@@ -44,6 +81,19 @@ Describe 'Invoke-AdoRequest' {
         Mock Invoke-RestMethod { [pscustomobject]@{} }
         $null = Invoke-AdoRequest -Uri 'https://ado.example/x'
         Should -Invoke Invoke-RestMethod -ParameterFilter { $UseDefaultCredentials -and -not $Headers.ContainsKey('Authorization') }
+    }
+
+    It 'names the Windows account when access is refused' {
+        Mock Invoke-RestMethod {
+            if ($Uri -like '*/_apis/connectionData') {
+                return [pscustomobject]@{ authenticatedUser = [pscustomobject]@{ providerDisplayName = 'CORP\monitor' } }
+            }
+            $failure = New-Object System.Exception 'Refused'
+            $failure | Add-Member -NotePropertyName Response -NotePropertyValue ([pscustomobject]@{ StatusCode = 403 })
+            throw $failure
+        }
+        { Invoke-AdoRequest -Uri 'https://ado.example/Main/_apis/x' } | Should -Throw '*Refused*CORP\monitor*'
+        Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter { $Uri -eq 'https://ado.example/Main/_apis/connectionData' }
     }
 
     It 'refuses a sign-in page' {

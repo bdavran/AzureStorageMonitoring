@@ -1,6 +1,6 @@
 # StorageKeeper Monitor: Deneme kurulumu
 
-Bu sürüm (0.2.0) uzaktan okumanın ortamınızda çalışıp çalışmadığını gösterir. Geçmiş, grafik ve e-posta henüz yoktur.
+Bu sürüm (0.2.1) uzaktan okumanın ortamınızda çalışıp çalışmadığını gösterir. Geçmiş, grafik ve e-posta henüz yoktur.
 
 İki parça vardır:
 
@@ -27,15 +27,23 @@ Betik sunucularda hiçbir şeyi değiştirmez ve pipeline başlatmaz.
 2. `config.sample.json` dosyasını aynı klasöre `config.json` adıyla kopyalayın.
 3. `collectionUrl` değerine eklentiyi kurduğunuz koleksiyonun adresini yazın.
 
-Diğer ayarlar isteğe bağlıdır. `pools` boşsa bütün havuzlar okunur. `excludeDisks` değerleri `"SUNUCU/E:"` biçimindedir.
+Diğer ayarlar isteğe bağlıdır. `pools` boşsa hesabın gördüğü bütün havuzlar okunur. `excludeDisks` değerleri `"SUNUCU/E:"` biçimindedir.
 
 ## 3. Çalıştırın
+
+Önce hesabın hangi havuzları gördüğüne bakın. Bu komut hiçbir sunucuya bağlanmaz:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\StorageMonitor\StorageMonitor.ps1 -ListPools
+```
+
+Sonra ölçümü çalıştırın:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\StorageMonitor\StorageMonitor.ps1 -Check
 ```
 
-Her adım `OK` veya `FAILED` ile listelenir, altında disk tablosu görünür.
+Her adım `OK` veya `FAILED` ile listelenir, altında disk tablosu görünür. Kapalı agent'ların sunucuları da ölçülür, devre dışı agent'lar atlanır ve `INFO` satırında yazar.
 
 ## 4. Ekranı açın
 
@@ -49,6 +57,8 @@ Betik kendiliğinden çalışmaz. 3 saat sonra sunucular "No recent data" olur, 
 |---|---|
 | `Find servers` FAILED, 401 | Hesap Azure DevOps'a giriş yapamıyor. |
 | `Find servers` FAILED, sunucu bulunamadı | Hesap havuzları göremiyor. Agent pools → Security altında Reader rolü verin. |
+| `Agent pool ... was not found` | Havuz adı yanlış veya hesap o havuzu göremiyor. |
+| `Server name cannot be resolved` | Sunucu adı DNS'te yok. Sunucu kaldırılmış olabilir. |
 | `Access denied` | Hesap o sunucuda disk bilgisini okuyamıyor. |
 | `WinRM did not answer` | WinRM kapalı, güvenlik duvarı engelliyor veya sunucu kapalı. |
 | `Server is not in a trusted domain` | Sunucu başka bir etki alanında. Tam adını `additionalServers` listesine, kısa adını `excludeServers` listesine ekleyin. |

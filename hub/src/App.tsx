@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { serverState } from './domain/serverState';
+import { usedPercent } from './domain/usedPercent';
 import { DiskStatus, MonitorData, ServerDocument } from './types';
 
 const STATUS_LABELS: Record<DiskStatus, string> = {
@@ -23,6 +24,7 @@ const ServerRows: React.FC<{ server: ServerDocument; staleAfterHours: number }> 
   const name = (
     <th scope="row" translate="no">
       {server.name}
+      {server.ip && <span className="sk-ip">{server.ip}</span>}
     </th>
   );
   const state = serverState(server, staleAfterHours, new Date());
@@ -40,29 +42,31 @@ const ServerRows: React.FC<{ server: ServerDocument; staleAfterHours: number }> 
         <td>
           <Badge status="unknown" label={label} />
         </td>
-        <td colSpan={4} className="sk-reason">
+        <td colSpan={5} className="sk-reason">
           {text}
         </td>
       </tr>
     );
   }
-  return server.disks.map((disk) => (
-    <tr key={disk.path}>
-      {name}
-      <td className="sk-mono" translate="no">
-        {disk.path}
-      </td>
-      <td>
-        <Badge status={disk.status} />
-      </td>
-      <td className="sk-right">
-        {disk.freePercent === null ? 'Not measured' : `${disk.freePercent.toFixed(1)}%`}
-      </td>
-      <td className="sk-right">{formatGb(disk.freeBytes)}</td>
-      <td className="sk-right">{formatGb(disk.totalBytes)}</td>
-      <td>{formatTime(server.measuredAt!)}</td>
-    </tr>
-  ));
+  return server.disks.map((disk) => {
+    const used = usedPercent(disk);
+    return (
+      <tr key={disk.path}>
+        {name}
+        <td className="sk-mono" translate="no">
+          {disk.path}
+        </td>
+        <td>
+          <Badge status={disk.status} />
+        </td>
+        <td className="sk-right">{used === null ? 'Not measured' : `${used}%`}</td>
+        <td className="sk-right">{disk.freePercent === null ? '—' : `${disk.freePercent.toFixed(1)}%`}</td>
+        <td className="sk-right">{formatGb(disk.freeBytes)}</td>
+        <td className="sk-right">{formatGb(disk.totalBytes)}</td>
+        <td>{formatTime(server.measuredAt!)}</td>
+      </tr>
+    );
+  });
 };
 
 export const App: React.FC<{ load: () => Promise<MonitorData | null> }> = ({ load }) => {
@@ -127,6 +131,7 @@ export const App: React.FC<{ load: () => Promise<MonitorData | null> }> = ({ loa
                   <th scope="col">Server</th>
                   <th scope="col">Disk</th>
                   <th scope="col">Status</th>
+                  <th scope="col" className="sk-right">Used</th>
                   <th scope="col" className="sk-right">Free</th>
                   <th scope="col" className="sk-right">Free space</th>
                   <th scope="col" className="sk-right">Total</th>

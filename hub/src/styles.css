@@ -204,6 +204,14 @@ ul.sk-message {
   white-space: normal;
 }
 
+.sk-ip {
+  display: block;
+  color: var(--sk-text-secondary);
+  font-family: var(--sk-font-mono);
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .sk-mono {
   font-family: var(--sk-font-mono);
 }

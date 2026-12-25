@@ -12,11 +12,14 @@ Settings file. Default: config.json next to this script.
 .PARAMETER Check
 Also prints the result of every step and all disks. Use it to test an installation.
 
+.PARAMETER ListPools
+Only lists the agent pools that this account can see. Reads no server and publishes nothing.
+
 .EXAMPLE
 .\StorageMonitor.ps1 -Check
 #>
 [CmdletBinding()]
-param([string]$ConfigPath, [switch]$Check)
+param([string]$ConfigPath, [switch]$Check, [switch]$ListPools)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -30,6 +33,12 @@ Remove-TypeData -TypeName System.Array -ErrorAction Ignore
 
 try {
     $config = Read-MonitorConfig -Path $ConfigPath
+    if ($ListPools) {
+        $visible = @(Get-AgentPools -Config $config | Sort-Object -Property name)
+        Write-Host "$($visible.Count) agent pool(s) visible to this account:"
+        foreach ($pool in $visible) { Write-Host "  $($pool.name) (id $($pool.id))" }
+        exit 0
+    }
     $result = Invoke-StorageMonitor -Config $config
 }
 catch {
@@ -44,12 +53,15 @@ if ($Check) {
         else { Write-Host "FAILED  $($step.name): $($step.message)" -ForegroundColor Red }
     }
     foreach ($warning in $result.summary.warnings) { Write-Host "WARNING $warning" -ForegroundColor Yellow }
+    foreach ($note in $result.notes) { Write-Host "INFO    $note" }
     $rows = foreach ($server in $result.servers) {
         foreach ($disk in $server.disks) {
             [pscustomobject]@{
                 Server     = $server.name
+                IP         = $server.ip
                 Disk       = $disk.path
                 Status     = $disk.status
+                'Used %'   = if ($null -ne $disk.freeBytes) { [int][Math]::Ceiling(100 * ($disk.totalBytes - $disk.freeBytes) / $disk.totalBytes) }
                 'Free %'   = $disk.freePercent
                 'Free GB'  = if ($null -ne $disk.freeBytes) { [Math]::Round($disk.freeBytes / 1GB, 1) }
                 'Total GB' = if ($null -ne $disk.totalBytes) { [Math]::Round($disk.totalBytes / 1GB, 1) }

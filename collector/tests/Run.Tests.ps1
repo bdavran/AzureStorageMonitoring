@@ -15,13 +15,16 @@ BeforeAll {
 Describe 'Invoke-StorageMonitor' {
     BeforeEach {
         $script:published = New-Object System.Collections.ArrayList
-        Mock Get-PoolAgents { [pscustomobject]@{ agents = @((Agent 'WEB' 'Windows_NT'), (Agent 'LNX' 'Linux')); warnings = @('pool warning') } }
+        Mock Get-PoolAgents { [pscustomobject]@{ agents = @((Agent 'WEB' 'Windows_NT'), (Agent 'LNX' 'Linux')); warnings = @('pool warning'); notes = @('pool note'); poolCount = 1; readablePools = 1 } }
         Mock Read-ServerDisks {
             @{
-                WEB   = [pscustomobject]@{ error = $null; disks = @(
+                WEB   = [pscustomobject]@{ ip = '10.0.0.5'; error = $null; disks = @(
+                        [pscustomobject]@{ DeviceID = 'A:'; Size = $null; FreeSpace = $null }
                         [pscustomobject]@{ DeviceID = 'C:'; Size = 100; FreeSpace = 50 }
-                        [pscustomobject]@{ DeviceID = 'E:'; Size = 100; FreeSpace = 1 }) }
-                EXTRA = [pscustomobject]@{ error = [pscustomobject]@{ reason = 'Access denied'; detail = 'no' }; disks = @() }
+                        [pscustomobject]@{ DeviceID = 'D:'; Size = 100; FreeSpace = 5 }
+                        [pscustomobject]@{ DeviceID = 'E:'; Size = 100; FreeSpace = 1 }
+                        [pscustomobject]@{ DeviceID = 'B:'; Size = 100; FreeSpace = 50 }) }
+                EXTRA = [pscustomobject]@{ ip = $null; error = [pscustomobject]@{ reason = 'Access denied'; detail = 'no' }; disks = @() }
             }
         }
         Mock Publish-Document { $null = $script:published.Add([pscustomobject]@{ url = $CollectionUrl; document = $Document }) }
@@ -31,13 +34,15 @@ Describe 'Invoke-StorageMonitor' {
         $result = Invoke-StorageMonitor -Config $config
         $script:published.document.id | Should -Be @('EXTRA', 'LNX', 'WEB', '_summary')
         $result.summary.servers | Should -Be @('EXTRA', 'LNX', 'WEB')
-        $result.summary.warnings | Should -Contain 'pool warning'
+        $result.summary.warnings | Should -Be @('pool warning')
+        $result.notes | Should -Contain 'pool note'
         Should -Invoke Read-ServerDisks -ParameterFilter { ($Servers -join ',') -eq 'EXTRA,WEB' }
     }
 
-    It 'leaves excluded disks out' {
+    It 'leaves excluded disks out and lists the fullest disk first' {
         $web = (Invoke-StorageMonitor -Config $config).servers | Where-Object { $_.id -eq 'WEB' }
-        $web.disks.path | Should -Be @('C:')
+        $web.disks.path | Should -Be @('D:', 'B:', 'C:', 'A:')
+        $web.ip | Should -Be '10.0.0.5'
     }
 
     It 'never gives an unreachable server a measurement time' {
@@ -65,7 +70,7 @@ Describe 'Invoke-StorageMonitor' {
     }
 
     It 'reports a failed step when there is nothing to measure' {
-        Mock Get-PoolAgents { [pscustomobject]@{ agents = @(); warnings = @() } }
+        Mock Get-PoolAgents { [pscustomobject]@{ agents = @(); warnings = @(); notes = @(); poolCount = 1; readablePools = 1 } }
         $none = $config.PSObject.Copy()
         $none.additionalServers = @()
         $result = Invoke-StorageMonitor -Config $none

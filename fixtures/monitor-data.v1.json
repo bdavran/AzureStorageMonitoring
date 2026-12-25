@@ -2,6 +2,7 @@
   {
     "id": "PROD-WEB-01",
     "name": "PROD-WEB-01",
+    "ip": "10.0.0.5",
     "pools": ["Default", "Release"],
     "os": "Windows_NT",
     "supported": true,
@@ -17,6 +18,7 @@
   {
     "id": "BUILD-02",
     "name": "BUILD-02",
+    "ip": "10.0.0.6",
     "pools": ["Default"],
     "os": "Windows_NT",
     "supported": true,
@@ -28,6 +30,7 @@
   {
     "id": "LINUX-03",
     "name": "LINUX-03",
+    "ip": null,
     "pools": ["Default"],
     "os": "Linux",
     "supported": false,
