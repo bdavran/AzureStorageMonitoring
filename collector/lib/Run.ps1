@@ -38,7 +38,9 @@ function New-ServerDocument {
 }
 
 function Publish-Results {
-    param([object[]]$Servers, $Summary, [string]$CollectionUrl)
+    param([object[]]$Servers, $Summary, [string]$CollectionUrl, [string]$HandledRequest)
+    $Summary = $Summary.PSObject.Copy()
+    if ($HandledRequest) { $Summary.handledRequest = $HandledRequest }
     try {
         foreach ($server in $Servers) { Publish-Document -CollectionUrl $CollectionUrl -Document $server }
         # Last, so that the page never lists a server whose document is still missing.
@@ -60,6 +62,13 @@ function Invoke-StorageMonitor {
     $notes = @()
     $poolText = ''
 
+    # Read before measuring: a request that arrives during the run gets a run of its own.
+    $requests = @{}
+    foreach ($url in $Config.publishTo) {
+        try { $requests[$url] = Get-MeasureRequest -CollectionUrl $url }
+        catch { $warnings += "The request of the page could not be read from ${url}: $($_.Exception.Message)" }
+    }
+
     $agents = @()
     $poolError = $null
     try {
@@ -79,14 +88,21 @@ function Invoke-StorageMonitor {
     elseif ($merged.servers.Count -eq 0) { New-Step -Name 'Find servers' -Ok $false -Message 'No server was found in the agent pools.' }
     else { New-Step -Name 'Find servers' -Ok $true -Message "$($merged.servers.Count) server(s) from $($agents.Count) agent(s)$poolText" }
 
-    $names = @($merged.servers | Where-Object { $_.supported } | ForEach-Object { $_.name })
-    $readings = Read-ServerDisks -Servers $names -TimeoutSeconds $Config.timeoutSeconds
+    $supported = @($merged.servers | Where-Object { $_.supported })
+    $windows = @($supported | Where-Object { $_.os -ne 'Linux' } | ForEach-Object { $_.name })
+    $linux = @($supported | Where-Object { $_.os -eq 'Linux' } | ForEach-Object { $_.name })
+    $readings = Read-ServerDisks -Servers $windows -TimeoutSeconds $Config.timeoutSeconds
+    if ($linux.Count -gt 0) {
+        $answers = Read-ServerDisks -Servers $linux -TimeoutSeconds $Config.timeoutSeconds -Methods @(Get-LinuxMethods -Config $Config)
+        foreach ($name in $linux) { $readings[$name] = $answers[$name] }
+    }
     $servers = @($merged.servers | ForEach-Object {
             New-ServerDocument -Server $_ -Reading $readings[$_.name] -Now $now -Config $Config
         })
     foreach ($server in $servers | Where-Object { -not $_.supported }) {
         $result = if ($server.measuredAt) { "showing the pipeline result measured $($server.measuredAt)" } else { 'the disk pipeline has no result for it' }
-        $notes += "$($server.name): $($server.os) server, not read remotely, $result"
+        $hint = if ($server.os -eq 'Linux') { ' (set sshUser and sshKeyFile to read it)' } else { '' }
+        $notes += "$($server.name): $($server.os) server, not read remotely$hint, $result"
     }
     foreach ($server in $servers | Where-Object { $_.supported }) {
         $message = if ($server.error) { "$($server.error.reason): $($server.error.detail)" } else { "$($server.disks.Count) disk(s) via $($server.source)" }
@@ -103,10 +119,11 @@ function Invoke-StorageMonitor {
             criticalFreePercent = $Config.criticalFreePercent
         }
         staleAfterHours = $Config.staleAfterHours
+        handledRequest  = $null
         servers         = @($servers | ForEach-Object { $_.id })
         warnings        = @($warnings)
     }
-    foreach ($url in $Config.publishTo) { $steps += Publish-Results -Servers $servers -Summary $summary -CollectionUrl $url }
+    foreach ($url in $Config.publishTo) { $steps += Publish-Results -Servers $servers -Summary $summary -CollectionUrl $url -HandledRequest $requests[$url] }
 
     [pscustomobject]@{ servers = $servers; summary = $summary; steps = $steps; notes = $notes }
 }

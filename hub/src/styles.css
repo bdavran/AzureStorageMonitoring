@@ -122,6 +122,13 @@ a {
   border-color: var(--sk-primary);
 }
 
+.sk-btn-primary,
+.sk-btn-primary:hover:not(:disabled) {
+  border-color: var(--sk-primary);
+  background-color: var(--sk-primary);
+  color: var(--sk-on-primary);
+}
+
 .sk-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -153,6 +160,12 @@ ul.sk-message {
   border-color: var(--sk-warning-border);
   background-color: var(--sk-warning-bg);
   color: var(--sk-warning);
+}
+
+.sk-message-info {
+  border-color: var(--sk-info-border);
+  background-color: var(--sk-info-bg);
+  color: var(--sk-info);
 }
 
 .sk-empty {

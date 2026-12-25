@@ -27,13 +27,13 @@ export interface ServerDocument {
   ip: string | null;
   pools: string[];
   os: string;
-  /** false = cannot be read remotely (Linux). Only the disk pipeline can measure it */
+  /** false = not read remotely, for example Linux without SSH settings */
   supported: boolean;
   lastAttemptAt: string | null;
   /** Last successful measurement */
   measuredAt: string | null;
   /** How the disks were read. Pipeline = last result of the disk pipeline, percentages only */
-  source: 'WinRM' | 'WMI' | 'Pipeline' | null;
+  source: 'WinRM' | 'WMI' | 'SSH' | 'Pipeline' | null;
   error: { reason: string; detail: string } | null;
   disks: DiskReading[];
 }
@@ -46,10 +46,14 @@ export interface SummaryDocument {
   staleAfterHours: number;
   servers: string[];
   warnings: string[];
+  /** The request to measure that this run has answered. Missing before 0.3.0 */
+  handledRequest?: string | null;
 }
 
 export interface MonitorData {
   summary: SummaryDocument;
+  /** Id of a request to measure that no run has answered yet */
+  pendingRequest: string | null;
   servers: ServerDocument[];
   warnings: string[];
 }

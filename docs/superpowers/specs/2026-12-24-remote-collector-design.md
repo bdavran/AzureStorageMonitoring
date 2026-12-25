@@ -16,7 +16,9 @@ Proje sahibi bugün kalan disk alanını, bütün agent havuzlarında tek tek pi
 - **[Ö]** "Ekranda da" sözü, ekranın e-posta raporuna ek olduğu şeklinde yorumlandı. İkisi de yapılacak.
 - **[K]** Yalnızca izleme. Hiçbir dosya veya build silinmez.
 
-Ortam: Azure DevOps Server (şirket içi). **[K]** Bütün Windows sunucular aynı etki alanındadır. Bazı agent'lar Linux'tadır (2026-12-25 düzeltmesi): bunlarda disk pipeline'ının sonucu gösterilir, SSH ile okuma henüz kararlaştırılmadı.
+Ortam: Azure DevOps Server (şirket içi). **[K]** Bütün Windows sunucular aynı etki alanındadır. Bazı agent'lar Linux'tadır (2026-12-25 düzeltmesi): bunlar SSH ile okunur. Tek komut pipeline'daki `df` sorgusudur, anahtar `authorized_keys` içinde bu komuta kısıtlanır.
+
+**[K]** Ekrandaki "Measure now" düğmesi (2026-12-25): sayfa `_request` belgesine rastgele bir numara yazar. Zamanlanmış görev betiği dakikada bir `-Scheduled` ile başlatır; süre dolmuşsa veya yanıtlanmamış bir istek varsa ölçer ve numarayı `_summary.handledRequest` alanına yazar. Saatler yerine numaralar karşılaştırılır. Ölçümler arasında en az 5 dakika bırakılır. Bunun için manifest izni `vso.extension.data_write` oldu.
 
 **[K]** WinRM'i kapalı sunucularda sırayla WMI/DCOM ve mevcut disk pipeline'ının son sonucu kullanılır. Pipeline sonucu kendi ölçüm tarihini korur, eskiyse güncel sayılmaz ve yalnızca yüzde içerir. Kullanılan yol belgede `source` alanında tutulur.
 
@@ -77,7 +79,7 @@ Azure DevOps · Pipelines → Storage Monitor
 
 - **Betik:** Windows PowerShell 5.1. Windows Server'da hazır gelir, ek modül gerekmez.
 - **Kimlik:** Görev Zamanlayıcı'daki Windows hesabı hem sunuculara hem Azure DevOps'a bağlanır. Mümkünse gMSA. Ayar dosyasında parola veya PAT bulunmaz.
-- **Eklenti:** yalnızca ekrandır, pipeline görevi içermez. `vso.build` ve `vso.agentpools` yetkileri kaldırılır. Kendi verisini okumak ayrı yetki isterse yalnızca `vso.extension.data` (okuma) eklenir.
+- **Eklenti:** yalnızca ekrandır, pipeline görevi içermez. `vso.build` ve `vso.agentpools` yetkileri kaldırılır. Kendi verisini okumak ayrı yetki isterse yalnızca `vso.extension.data` (okuma) eklenir. (2026-12-25'te düğme için `vso.extension.data_write` oldu.)
 - **Kurulum yeri:** eklenti tek bir koleksiyona kurulur. Azure DevOps Server'da havuzlar sunucu genelinde ortak olduğu için bu yeterlidir. Diğer koleksiyonlarda da görünmesi istenirse aynı eklenti oraya da kurulur ve adresi `publishTo` listesine eklenir.
 
 ## 5. Ayarlar
@@ -164,7 +166,7 @@ BUILD-02      C:    last known 22% free, 3 d ago
 - Satır açılınca 90 günlük grafik, havuzlar ve varsa hata nedeni görünür.
 - Hiç veri yoksa ekran betiğin nasıl kurulacağını kısaca anlatır.
 - Durumlar renk, ikon ve metinle birlikte verilir. Görünüm kaynağın `DESIGN.md` ve `AGENTS.md` kurallarına uyar. Ekran İngilizce, belgeler Türkçedir.
-- Ekran hiçbir şey yazmaz, bu yüzden Setup sekmesi yoktur. Bütün ayarlar `config.json` dosyasındadır.
+- Ekran ölçüm isteği dışında hiçbir şey yazmaz, Setup sekmesi yoktur. Bütün ayarlar `config.json` dosyasındadır.
 
 ## 10. Güvenlik
 

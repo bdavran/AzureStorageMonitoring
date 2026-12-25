@@ -118,3 +118,25 @@ Describe 'Publish-Document' {
         $body.__etag | Should -Be -1
     }
 }
+
+Describe 'Get-StoredDocument' {
+    It 'reads one document of this extension' {
+        Mock Invoke-RestMethod { [pscustomobject]@{ requestId = 'a' } }
+        (Get-StoredDocument -CollectionUrl 'https://ado.example/Main' -Id '_request').requestId | Should -Be 'a'
+        Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
+            $Method -eq 'Get' -and $Uri -like 'https://ado.example/Main/*/Collections/MonitorV1/Documents/_request[?]api-version=*'
+        }
+    }
+
+    It 'returns nothing for a missing document but passes on other errors' {
+        $script:status = 404
+        Mock Invoke-RestMethod {
+            $failure = New-Object System.Exception 'Refused'
+            $failure | Add-Member -NotePropertyName Response -NotePropertyValue ([pscustomobject]@{ StatusCode = $script:status })
+            throw $failure
+        }
+        Get-StoredDocument -CollectionUrl 'https://ado.example/Main' -Id '_request' | Should -Be $null
+        $script:status = 403
+        { Get-StoredDocument -CollectionUrl 'https://ado.example/Main' -Id '_request' } | Should -Throw '*Refused*'
+    }
+}

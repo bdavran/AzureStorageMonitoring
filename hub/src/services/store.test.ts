@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import fixture from '../../../fixtures/monitor-data.v1.json';
-import { loadMonitorData, parseMonitorData } from './store';
+import { loadMonitorData, parseMonitorData, requestMeasurement } from './store';
 
 const getDocuments = vi.fn();
-const getExtensionDataManager = vi.fn(async () => ({ getDocuments }));
+const setDocument = vi.fn();
+const getExtensionDataManager = vi.fn(async () => ({ getDocuments, setDocument }));
 
 vi.mock('azure-devops-extension-sdk', () => ({
   getAccessToken: async () => 'token',
@@ -55,6 +56,29 @@ describe('parseMonitorData', () => {
     const documents = clone();
     documents[3].schemaVersion = 2;
     expect(() => parseMonitorData(documents)).toThrow('Update the extension');
+  });
+});
+
+describe('a requested measurement', () => {
+  it('is pending until the collector names it as handled', () => {
+    expect(parseMonitorData(clone())!.pendingRequest).toBeNull();
+    expect(parseMonitorData([...clone(), { id: '_request', requestId: 'request-7' }])!.pendingRequest).toBe('request-7');
+    expect(parseMonitorData([...clone(), { id: '_request', requestId: 'request-6' }])!.pendingRequest).toBeNull();
+  });
+
+  it('writes one document with a new id each time', async () => {
+    await requestMeasurement();
+    await requestMeasurement();
+    const [first, second] = setDocument.mock.calls;
+    expect(first[0]).toBe('MonitorV1');
+    expect(first[1]).toEqual({ id: '_request', __etag: -1, requestId: expect.stringMatching(/^[\w-]{8,64}$/) });
+    expect(first[2]).toEqual({ scopeType: 'Default' });
+    expect(second[1].requestId).not.toBe(first[1].requestId);
+  });
+
+  it('says why it could not be saved', async () => {
+    setDocument.mockRejectedValueOnce({ status: 403, message: 'no' });
+    await expect(requestMeasurement()).rejects.toThrow('The request could not be saved. HTTP 403: no');
   });
 });
 

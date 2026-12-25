@@ -30,7 +30,7 @@ function packageExtension() {
 function packageCollector() {
   const dir = path.join(stage, 'StorageMonitor');
   const source = path.join(root, 'collector');
-  const files = ['StorageMonitor.ps1', 'config.sample.json', ...fs.readdirSync(path.join(source, 'lib')).map((f) => `lib/${f}`)];
+  const files = ['StorageMonitor.ps1', 'Install-Task.ps1', 'config.sample.json', ...fs.readdirSync(path.join(source, 'lib')).map((f) => `lib/${f}`)];
   fs.mkdirSync(path.join(dir, 'lib'), { recursive: true });
   for (const file of files) {
     // Notepad on older Windows Server versions needs CRLF.

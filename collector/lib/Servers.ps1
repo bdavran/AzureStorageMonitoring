@@ -46,7 +46,7 @@ function Merge-Servers {
         }
         $server = $servers[$id]
         if ($Pool -and $server.pools -notcontains $Pool) { $server.pools += $Pool }
-        if ($Os -eq '' -or $Os -eq 'Windows_NT') { $server.supported = $true }
+        if ($Os -eq '' -or $Os -eq 'Windows_NT' -or ($Os -eq 'Linux' -and $Config.sshUser)) { $server.supported = $true }
         # ISO times in UTC sort like text.
         if ($Pipeline -and (-not $server.pipeline -or $Pipeline.measuredAt -gt $server.pipeline.measuredAt)) { $server.pipeline = $Pipeline }
     }

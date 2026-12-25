@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "storagekeeper-monitor",
   "name": "StorageKeeper Monitor",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "publisher": "storagekeeper",
   "public": false,
   "targets": [
@@ -10,7 +10,7 @@
       "id": "Microsoft.VisualStudio.Services"
     }
   ],
-  "description": "Shows the free disk space of all agent servers. Reads only and starts no pipeline.",
+  "description": "Shows the free disk space of all agent servers. Changes nothing on the servers and starts no pipeline.",
   "categories": [
     "Azure Pipelines"
   ],
@@ -37,7 +37,7 @@
     }
   },
   "scopes": [
-    "vso.extension.data"
+    "vso.extension.data_write"
   ],
   "contributions": [
     {

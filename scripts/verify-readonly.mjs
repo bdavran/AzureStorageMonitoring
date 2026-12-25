@@ -1,6 +1,6 @@
-/** Guards the promise that this product can only read. Runs as part of `npm test`. */
+/** Guards the promise that this product only reads the servers. Runs as part of `npm test`. */
 
-const ALLOWED_SCOPES = ['vso.extension.data'];
+const ALLOWED_SCOPES = ['vso.extension.data_write'];
 
 const PAGE_RULES = [{ label: 'write request', pattern: /['"`](?:POST|PUT|PATCH|DELETE)['"`]|\.(?:set|create|update|delete)(?:Value|Documents?)\b/i }];
 

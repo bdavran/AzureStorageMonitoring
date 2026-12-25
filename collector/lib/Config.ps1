@@ -9,6 +9,9 @@ $script:ConfigDefaults = [ordered]@{
     criticalFreePercent = 10
     timeoutSeconds      = 15
     staleAfterHours     = 3
+    intervalMinutes     = 60
+    sshUser             = ''
+    sshKeyFile          = ''
 }
 
 function Assert-NumberInRange {
@@ -67,8 +70,25 @@ function Read-MonitorConfig {
     Assert-NumberInRange -Name 'criticalFreePercent' -Value $values.criticalFreePercent -Minimum 0 -Maximum 100
     Assert-NumberInRange -Name 'timeoutSeconds' -Value $values.timeoutSeconds -Minimum 1 -Maximum 600
     Assert-NumberInRange -Name 'staleAfterHours' -Value $values.staleAfterHours -Minimum 1 -Maximum 720
+    Assert-NumberInRange -Name 'intervalMinutes' -Value $values.intervalMinutes -Minimum 5 -Maximum 1440
+    if ($values.intervalMinutes -gt 60 * $values.staleAfterHours) {
+        throw 'intervalMinutes must not be longer than staleAfterHours. Every value would look old before the next run.'
+    }
     if ($values.criticalFreePercent -gt $values.warningFreePercent) {
         throw 'criticalFreePercent must not be greater than warningFreePercent.'
     }
+
+    $folder = Split-Path -Parent (Resolve-Path -LiteralPath $Path).ProviderPath
+    $values.sshUser = "$($values.sshUser)".Trim()
+    $values.sshKeyFile = "$($values.sshKeyFile)".Trim()
+    if ($values.sshKeyFile -and -not $values.sshUser) { throw 'sshKeyFile also needs sshUser.' }
+    if ($values.sshUser) {
+        if ($values.sshUser -notmatch '^[A-Za-z_][A-Za-z0-9_.-]*$') { throw 'sshUser is not a valid Linux user name.' }
+        if (-not $values.sshKeyFile) { throw 'sshUser also needs sshKeyFile.' }
+        if (-not [IO.Path]::IsPathRooted($values.sshKeyFile)) { $values.sshKeyFile = Join-Path $folder $values.sshKeyFile }
+        if (-not (Test-Path -LiteralPath $values.sshKeyFile)) { throw "The SSH key file does not exist: $($values.sshKeyFile)" }
+    }
+    # Written by ssh: the identity of every Linux server at the first contact.
+    $values.sshKnownHostsFile = Join-Path $folder 'known_hosts'
     [pscustomobject]$values
 }

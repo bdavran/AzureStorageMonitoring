@@ -1,5 +1,5 @@
 BeforeAll {
-    foreach ($file in 'Servers', 'Disks', 'AzureDevOps', 'Run') { . "$PSScriptRoot/../lib/$file.ps1" }
+    foreach ($file in 'Servers', 'Disks', 'Linux', 'AzureDevOps', 'Schedule', 'Run') { . "$PSScriptRoot/../lib/$file.ps1" }
     $config = [pscustomobject]@{
         collectionUrl = 'https://ado.example/Main'; publishTo = @('https://ado.example/Main'); pools = @()
         additionalServers = @('EXTRA'); excludeServers = @(); excludeDisks = @('WEB/E:')
@@ -27,6 +27,7 @@ Describe 'Invoke-StorageMonitor' {
                 EXTRA = [pscustomobject]@{ ip = $null; source = $null; error = [pscustomobject]@{ reason = 'Access denied'; detail = 'no' }; disks = @() }
             }
         }
+        Mock Get-MeasureRequest { 'request-7' }
         Mock Publish-Document { $null = $script:published.Add([pscustomobject]@{ url = $CollectionUrl; document = $Document }) }
     }
 
@@ -51,6 +52,33 @@ Describe 'Invoke-StorageMonitor' {
         ($servers | Where-Object { $_.id -eq 'EXTRA' }).measuredAt | Should -Be $null
         ($servers | Where-Object { $_.id -eq 'EXTRA' }).lastAttemptAt | Should -Match '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$'
         ($servers | Where-Object { $_.id -eq 'LNX' }).lastAttemptAt | Should -Be $null
+    }
+
+    It 'marks the request that was there before the run as handled' {
+        $null = Invoke-StorageMonitor -Config $config
+        ($script:published.document | Where-Object { $_.id -eq '_summary' }).handledRequest | Should -Be 'request-7'
+    }
+
+    It 'measures and warns when the request cannot be read' {
+        Mock Get-MeasureRequest { throw 'refused' }
+        $result = Invoke-StorageMonitor -Config $config
+        $result.servers.Count | Should -Be 3
+        ($result.summary.warnings -join ' ') | Should -BeLike '*refused*'
+        ($script:published.document | Where-Object { $_.id -eq '_summary' }).handledRequest | Should -Be $null
+    }
+
+    It 'reads Linux servers over SSH once a user is set' {
+        $withSsh = $config.PSObject.Copy()
+        foreach ($name in 'sshUser', 'sshKeyFile', 'sshKnownHostsFile') { $withSsh | Add-Member -NotePropertyName $name -NotePropertyValue 'x' }
+        Mock Read-ServerDisks { @{ LNX = [pscustomobject]@{ ip = '10.0.0.7'; source = 'SSH'; error = $null; disks = @([pscustomobject]@{ DeviceID = '/'; Size = 100; FreeSpace = 5 }) } } } -ParameterFilter { $Methods.name -eq 'SSH' }
+        $result = Invoke-StorageMonitor -Config $withSsh
+        $server = $result.servers | Where-Object { $_.id -eq 'LNX' }
+        $server.supported | Should -BeTrue
+        $server.source | Should -Be 'SSH'
+        $server.disks[0].status | Should -Be 'critical'
+        ($result.servers | Where-Object { $_.id -eq 'WEB' }).source | Should -Be 'WMI'
+        Should -Invoke Read-ServerDisks -Times 1 -Exactly -ParameterFilter { ($Servers -join ',') -eq 'LNX' -and $Methods.name -eq 'SSH' }
+        Should -Invoke Read-ServerDisks -Times 1 -Exactly -ParameterFilter { ($Servers -join ',') -eq 'EXTRA,WEB' -and -not $Methods }
     }
 
     Context 'with a Linux server' {

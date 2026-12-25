@@ -1,4 +1,4 @@
-# The only query that ever runs against a monitored server, in the order in which the ways are tried.
+# The only query that ever runs against a Windows server, in the order in which the ways are tried.
 # It reads and changes nothing.
 $script:ReadMethods = @(
     [pscustomobject]@{ name = 'WinRM'; port = 5985; reader = @'
@@ -47,6 +47,7 @@ $script:MaximumParallelReads = 32
 # Goes by the error code because the message is in the language of the server.
 function Get-FailureReason {
     param([string]$ErrorId)
+    if ($ErrorId -match '^SSH:([^,]+)') { return $Matches[1] }
     if ($ErrorId -match '0x[0-9a-fA-F]{8}' -and $script:FailureReasons.ContainsKey($Matches[0])) {
         return $script:FailureReasons[$Matches[0]]
     }
@@ -102,7 +103,7 @@ function Read-ServerDisks {
                 continue
             }
             try {
-                $output.disks = @(& ([scriptblock]::Create($method.reader)) $Server $TimeoutSeconds | Select-Object DeviceID, Size, FreeSpace)
+                $output.disks = @(& ([scriptblock]::Create($method.reader)) $Server $TimeoutSeconds $method.options | Select-Object DeviceID, Size, FreeSpace)
                 $output.source = $method.name
                 break
             }

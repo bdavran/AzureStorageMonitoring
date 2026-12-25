@@ -16,7 +16,10 @@ const formatGb = (bytes: number | null) =>
 const formatTime = (iso: string) =>
   new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
-const SOURCE_LABELS = { WinRM: 'WinRM', WMI: 'WMI', Pipeline: 'disk pipeline' };
+const POLL_MS = 15_000;
+const OVERDUE_MS = 10 * 60_000;
+
+const SOURCE_LABELS = { WinRM: 'WinRM', WMI: 'WMI', SSH: 'SSH', Pipeline: 'disk pipeline' };
 
 const Badge: React.FC<{ status: DiskStatus; label?: string }> = ({ status, label }) => (
   <span className={`sk-badge sk-badge-${status}`}>{label ?? STATUS_LABELS[status]}</span>
@@ -42,11 +45,13 @@ const ServerRows: React.FC<{ server: ServerDocument; staleAfterHours: number }> 
           lastValues ? `: ${lastValues}` : ''
         }. `
       : '';
-    const pipelineOnly = `${server.os} servers are measured only by the disk pipeline.`;
+    const pipelineOnly = `${server.os} server, not read remotely.${
+      server.os === 'Linux' ? ' Set sshUser and sshKeyFile in config.json to read it.' : ''
+    }`;
     const reason = server.error ? `${server.error.reason}. ${server.error.detail}` : server.supported ? '' : pipelineOnly;
     const label = { unsupported: 'Not supported', stale: 'No recent data', measured: 'Nothing monitored' }[state];
     const text =
-      state === 'unsupported' ? `${pipelineOnly} It has no result for this server yet.` : `${lastSeen}${reason}`;
+      state === 'unsupported' ? `${pipelineOnly}` : `${lastSeen}${reason}`;
     return (
       <tr>
         {name}
@@ -89,10 +94,16 @@ const ServerRows: React.FC<{ server: ServerDocument; staleAfterHours: number }> 
   });
 };
 
-export const App: React.FC<{ load: () => Promise<MonitorData | null> }> = ({ load }) => {
+export const App: React.FC<{
+  load: () => Promise<MonitorData | null>;
+  requestMeasurement: () => Promise<void>;
+}> = ({ load, requestMeasurement }) => {
   const [data, setData] = useState<MonitorData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [requesting, setRequesting] = useState(false);
+  const [overdue, setOverdue] = useState(false);
+  const pending = data?.pendingRequest ?? null;
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -110,6 +121,29 @@ export const App: React.FC<{ load: () => Promise<MonitorData | null> }> = ({ loa
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    setOverdue(false);
+    if (!pending) return undefined;
+    const poll = window.setInterval(() => void refresh(), POLL_MS);
+    const limit = window.setTimeout(() => setOverdue(true), OVERDUE_MS);
+    return () => {
+      window.clearInterval(poll);
+      window.clearTimeout(limit);
+    };
+  }, [pending, refresh]);
+
+  const measure = async () => {
+    setRequesting(true);
+    try {
+      await requestMeasurement();
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setRequesting(false);
+    }
+  };
+
   return (
     <div className="sk-shell">
       <header className="sk-header">
@@ -119,6 +153,16 @@ export const App: React.FC<{ load: () => Promise<MonitorData | null> }> = ({ loa
           <button type="button" className="sk-btn" disabled={loading} onClick={() => void refresh()}>
             {loading ? 'Loading…' : 'Refresh'}
           </button>
+          {data && (
+            <button
+              type="button"
+              className="sk-btn sk-btn-primary"
+              disabled={requesting || pending !== null}
+              onClick={() => void measure()}
+            >
+              {requesting || pending ? 'Measuring…' : 'Measure now'}
+            </button>
+          )}
         </div>
       </header>
 
@@ -126,6 +170,13 @@ export const App: React.FC<{ load: () => Promise<MonitorData | null> }> = ({ loa
         {error && (
           <p className="sk-message sk-message-error" role="alert">
             {error}
+          </p>
+        )}
+        {pending && (
+          <p className={`sk-message ${overdue ? 'sk-message-warning' : 'sk-message-info'}`} role="status">
+            {overdue
+              ? 'The collector has not answered for 10 minutes. Check the scheduled task “Storage Monitor” on the management server.'
+              : 'Measurement requested. New results appear here on their own, usually within 2 minutes. Shortly after another run it can take up to 7.'}
           </p>
         )}
         {data && data.warnings.length > 0 && (

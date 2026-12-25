@@ -49,6 +49,7 @@
     "thresholds": { "warningFreePercent": 15, "criticalFreePercent": 10 },
     "staleAfterHours": 3,
     "servers": ["PROD-WEB-01", "BUILD-02", "LINUX-03"],
+    "handledRequest": "request-6",
     "warnings": []
   }
 ]

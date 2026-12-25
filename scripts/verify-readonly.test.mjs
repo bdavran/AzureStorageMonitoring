@@ -54,12 +54,21 @@ test('the collector writes only to the data store of this extension', () => {
   assert.match(callers[0], /\$CollectionUrl\/\$script:DocumentsPath/);
 });
 
-test('the page never writes', () => {
+test('the page writes nothing but a request to measure', () => {
   assert.ok(page.length > 0, 'page sources not found');
-  assert.deepEqual(findPageViolations(page), []);
+  assert.deepEqual(findPageViolations(page), ['hub/src/services/store.ts: write request']);
+  const writes = page.flatMap((f) => f.text.match(/^.*\.(?:set|create|update|delete)(?:Value|Documents?)\b.*$/gim) ?? []);
+  assert.equal(writes.length, 1);
+  assert.match(writes[0], /setDocument\(COLLECTION, \{ id: REQUEST_ID, __etag: -1, requestId \}/);
 });
 
-test('the manifest asks for nothing but reading its own data', () => {
+test('Linux servers only receive the df command', () => {
+  assert.deepEqual(collector.filter((f) => /Diagnostics\.Process/.test(f.text)).map((f) => f.path), ['collector/lib/Linux.ps1']);
+  const { text } = collector.find((f) => f.path === 'collector/lib/Linux.ps1');
+  assert.match(text, /LinuxDiskCommand = 'env LC_ALL=C df -kPl(?: -x \w+)+'/);
+});
+
+test('the manifest asks for nothing but its own data', () => {
   assert.deepEqual(checkScopes({ scopes: ['vso.build'] }), ['unexpected scope vso.build']);
   assert.deepEqual(checkScopes(JSON.parse(fs.readFileSync(path.join(root, 'vss-extension.json'), 'utf8'))), []);
 });

@@ -129,7 +129,17 @@ interface SummaryDocument {
 ### Task 2d: Linux servers (2026-12-25)
 
 - [x] Linux sunucuda disk pipeline'ının sonucu gösterilir, bağlantı denenmez, hata sayılmaz
-- [ ] SSH ile doğrudan okuma: proje sahibinin kararını bekliyor
+
+### Task 2e: Linux over SSH (2026-12-25)
+
+- [x] `sshUser` ve `sshKeyFile` ayarları, `df` sorgusu, neden sınıfları, geçersiz sunucu adı reddi
+- [x] Gerçek `sshd` ve kısıtlı anahtarla deneme
+
+### Task 2f: "Measure now" and the schedule (2026-12-25)
+
+- [x] `_request` belgesi, `handledRequest`, `-Scheduled`, `intervalMinutes`, 5 dakika ara
+- [x] `Install-Task.ps1` (Task 6'daki görev kurulumunun ilk hâli)
+- [x] Düğme, bekleme ve gecikme mesajları, 15 saniyede bir kendiliğinden yenileme
 
 ### Task 3: History and last known values
 

@@ -5,12 +5,15 @@ const EXTENSION_DATA_SERVICE_ID = 'ms.vss-features.extension-data-service';
 /** Also named in collector/lib/AzureDevOps.ps1 */
 const COLLECTION = 'MonitorV1';
 const SUMMARY_ID = '_summary';
+const REQUEST_ID = '_request';
+
+interface DataManager {
+  getDocuments(collection: string, options: { scopeType: string }): Promise<unknown[]>;
+  setDocument(collection: string, document: object, options: { scopeType: string }): Promise<unknown>;
+}
 
 interface DataService {
-  getExtensionDataManager(
-    extensionId: string,
-    accessToken: string
-  ): Promise<{ getDocuments(collection: string, options: { scopeType: string }): Promise<unknown[]> }>;
+  getExtensionDataManager(extensionId: string, accessToken: string): Promise<DataManager>;
 }
 
 /** Azure DevOps rejects with plain objects, not with Error instances. */
@@ -41,24 +44,42 @@ export function parseMonitorData(documents: unknown[]): MonitorData | null {
     if (isServerDocument(server)) servers.push(server);
     else warnings.push(`The data of ${id} is missing or damaged. The next collector run replaces it.`);
   }
-  return { summary, servers, warnings };
+  const request = (byId.get(REQUEST_ID) as { requestId?: unknown } | undefined)?.requestId;
+  const pendingRequest = typeof request === 'string' && request !== summary.handledRequest ? request : null;
+  return { summary, servers, warnings, pendingRequest };
+}
+
+async function getManager(): Promise<DataManager> {
+  const service = await SDK.getService<DataService>(EXTENSION_DATA_SERVICE_ID);
+  return service.getExtensionDataManager(SDK.getExtensionContext().id, await SDK.getAccessToken());
+}
+
+function describeFailure(what: string, cause: unknown): Error {
+  const { status, message } = (cause ?? {}) as ServiceError;
+  return new Error(`${what} ${status ? `HTTP ${status}: ` : ''}${message ?? 'Azure DevOps did not say why.'}`);
+}
+
+/** The only thing this page ever writes. The collector looks for it every minute. */
+export async function requestMeasurement(): Promise<void> {
+  const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+  const manager = await getManager();
+  try {
+    await manager.setDocument(COLLECTION, { id: REQUEST_ID, __etag: -1, requestId }, { scopeType: 'Default' });
+  } catch (cause) {
+    throw describeFailure('The request could not be saved.', cause);
+  }
 }
 
 export async function loadMonitorData(): Promise<MonitorData | null> {
-  const service = await SDK.getService<DataService>(EXTENSION_DATA_SERVICE_ID);
-  const manager = await service.getExtensionDataManager(
-    SDK.getExtensionContext().id,
-    await SDK.getAccessToken()
-  );
+  const manager = await getManager();
   let documents: unknown[];
   try {
     documents = await manager.getDocuments(COLLECTION, { scopeType: 'Default' });
   } catch (cause) {
-    const { status, message, serverError } = (cause ?? {}) as ServiceError;
+    const { status, serverError } = (cause ?? {}) as ServiceError;
     // The collection only exists after the first write.
     if (status === 404 || serverError?.typeKey === 'DocumentCollectionDoesNotExistException') return null;
-    const text = message ?? 'Azure DevOps did not say why.';
-    throw new Error(`The data could not be read. ${status ? `HTTP ${status}: ` : ''}${text}`);
+    throw describeFailure('The data could not be read.', cause);
   }
   return parseMonitorData(documents);
 }

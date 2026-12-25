@@ -15,7 +15,7 @@ function Get-SignedInAccount {
 
 # Signs in with the Windows account that runs the script. No password or token is stored anywhere.
 function Invoke-AdoRequest {
-    param([Parameter(Mandatory)][string]$Uri, [byte[]]$PutBody)
+    param([Parameter(Mandatory)][string]$Uri, [byte[]]$PutBody, [switch]$AllowMissing)
 
     $request = @{
         Uri                   = $Uri
@@ -34,11 +34,13 @@ function Invoke-AdoRequest {
         $response = Invoke-RestMethod @request
     }
     catch {
+        $status = [int]$_.Exception.Response.StatusCode
+        if ($AllowMissing -and $status -eq 404) { return }
         $detail = $_.Exception.Message
         if ($_.ErrorDetails.Message) {
             try { $detail += ' ' + ($_.ErrorDetails.Message | ConvertFrom-Json).message } catch { Write-Verbose 'The error body is not JSON.' }
         }
-        if ([int]$_.Exception.Response.StatusCode -in 401, 403, 404) {
+        if ($status -in 401, 403, 404) {
             $detail += " (signed in as $(Get-SignedInAccount -CollectionUrl ($Uri -replace '/_apis/.*$')))"
         }
         throw $detail
@@ -110,6 +112,12 @@ function Get-PoolAgents {
     [pscustomobject]@{
         agents = $agents; warnings = $warnings; notes = $notes; poolCount = $poolCount; readablePools = $readable
     }
+}
+
+# Returns nothing when the document does not exist.
+function Get-StoredDocument {
+    param([Parameter(Mandatory)][string]$CollectionUrl, [Parameter(Mandatory)][string]$Id)
+    Invoke-AdoRequest -Uri "$CollectionUrl/$($script:DocumentsPath.Replace('?', "/${Id}?"))" -AllowMissing
 }
 
 # Creates or replaces one document in the data store of this extension.

@@ -16,6 +16,8 @@ Describe 'Read-MonitorConfig' {
         $config.timeoutSeconds | Should -Be 15
         $config.staleAfterHours | Should -Be 3
         $config.pools.Count | Should -Be 0
+        $config.intervalMinutes | Should -Be 60
+        $config.sshUser | Should -Be ''
         $config.publishTo | Should -Be @('https://ado.example/Main')
     }
 
@@ -38,9 +40,22 @@ Describe 'Read-MonitorConfig' {
         @{ Name = 'critical above warning'; Text = '{ "collectionUrl": "https://a/b", "criticalFreePercent": 20 }'; Message = '*criticalFreePercent*' }
         @{ Name = 'a threshold above 100'; Text = '{ "collectionUrl": "https://a/b", "warningFreePercent": 101 }'; Message = '*warningFreePercent*' }
         @{ Name = 'a threshold that is text'; Text = '{ "collectionUrl": "https://a/b", "warningFreePercent": "many" }'; Message = '*warningFreePercent*' }
+        @{ Name = 'a user without a key'; Text = '{ "collectionUrl": "https://a/b", "sshUser": "monitor" }'; Message = '*sshKeyFile*' }
+        @{ Name = 'a key without a user'; Text = '{ "collectionUrl": "https://a/b", "sshKeyFile": "k" }'; Message = '*sshUser*' }
+        @{ Name = 'a key that does not exist'; Text = '{ "collectionUrl": "https://a/b", "sshUser": "monitor", "sshKeyFile": "absent_key" }'; Message = '*absent_key*' }
+        @{ Name = 'a user that looks like an option'; Text = '{ "collectionUrl": "https://a/b", "sshUser": "-oX=y", "sshKeyFile": "k" }'; Message = '*sshUser*' }
+        @{ Name = 'an interval of a minute'; Text = '{ "collectionUrl": "https://a/b", "intervalMinutes": 1 }'; Message = '*intervalMinutes*' }
+        @{ Name = 'an interval that makes every value old'; Text = '{ "collectionUrl": "https://a/b", "intervalMinutes": 240 }'; Message = '*staleAfterHours*' }
         @{ Name = 'a timeout of zero'; Text = '{ "collectionUrl": "https://a/b", "timeoutSeconds": 0 }'; Message = '*timeoutSeconds*' }
     ) {
         { Read-Text $Text } | Should -Throw $Message
+    }
+
+    It 'finds the SSH key next to the settings' {
+        Set-Content (Join-Path $TestDrive 'linux_key') 'key'
+        $config = Read-Text "{ $url, `"sshUser`": `"storagemonitor`", `"sshKeyFile`": `"linux_key`" }"
+        $config.sshKeyFile | Should -Be (Join-Path $TestDrive 'linux_key')
+        $config.sshKnownHostsFile | Should -Be (Join-Path $TestDrive 'known_hosts')
     }
 
     It 'names the file that does not exist' {
