@@ -60,6 +60,9 @@ export async function loadDemoData(): Promise<MonitorData | null> {
       error: closed,
     }),
     server('DEMO-LINUX-04', [], { os: 'Linux', supported: false, lastAttemptAt: null, measuredAt: null, source: null }),
+    server('DEMO-LINUX-07', [pipelineDisk('/data', 88, 'warning'), pipelineDisk('/', 41, 'healthy')], {
+      os: 'Linux', supported: false, lastAttemptAt: null, measuredAt: hoursAgo(1), source: 'Pipeline',
+    }),
     server('DEMO-SQL-03', [disk('C:', 120, 16, 'warning'), unreadable], { source: 'WMI' }),
     server('DEMO-WEB-01', [disk('D:', 500, 31, 'critical'), disk('C:', 200, 96, 'healthy')]),
   ];

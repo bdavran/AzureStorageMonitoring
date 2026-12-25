@@ -26,7 +26,8 @@ function Get-PipelineResult {
     catch { return }
     $invalid = @($disks | Where-Object { -not $_.name -or $_.usedPercent -isnot [ValueType] -or $_.usedPercent -lt 0 -or $_.usedPercent -gt 100 })
     if ($disks.Count -eq 0 -or $invalid.Count -gt 0) { return }
-    [pscustomobject]@{ measuredAt = ConvertTo-IsoTime -Time $time; disks = $disks }
+    $ip = if ("$($values.ServerIP)" -match '^\d+(\.\d+){3}$') { $values.ServerIP } else { $null }
+    [pscustomobject]@{ measuredAt = ConvertTo-IsoTime -Time $time; ip = $ip; disks = $disks }
 }
 
 # Turns agents into machines: one machine often runs several agents, in several pools.

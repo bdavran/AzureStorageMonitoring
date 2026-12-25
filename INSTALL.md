@@ -1,6 +1,6 @@
 # StorageKeeper Monitor: Deneme kurulumu
 
-Bu sürüm (0.2.2) uzaktan okumanın ortamınızda çalışıp çalışmadığını gösterir. Geçmiş, grafik ve e-posta henüz yoktur.
+Bu sürüm (0.2.3) uzaktan okumanın ortamınızda çalışıp çalışmadığını gösterir. Geçmiş, grafik ve e-posta henüz yoktur.
 
 İki parça vardır:
 
@@ -23,6 +23,8 @@ Betik her sunucuda sırayla şunları dener ve ilk yanıtta durur:
 1. **WinRM** (TCP 5985).
 2. **WMI/DCOM** (TCP 135 ve dinamik RPC portları, varsayılan 49152-65535). Aynı disk sorgusudur.
 3. **Disk pipeline'ının son sonucu.** Pipeline'ın agent kaydına yazdığı `DiskDetails` ve `DiskMeasuredAt` değerleri okunur, sunucuya bağlanılmaz. Yalnızca doluluk yüzdesi vardır, boyut yoktur. Ölçüm tarihi pipeline'ınkidir: 3 saatten eskiyse ekranda "No recent data" yazar ve son bilinen değerler yanında görünür. Güncel kalması için pipeline'ın bu sunucularda çalışmaya devam etmesi gerekir.
+
+**Linux sunucular** uzaktan okunmaz, yalnızca disk pipeline'ının sonucu gösterilir. `-Check` çıktısında `INFO` satırında yazar ve hata sayılmaz.
 
 Kullanılan yol ekranda ölçüm zamanının altında, `-Check` tablosunda `Source` sütununda yazar. Pipeline sonucu gösterilen sunucu `-Check` çıktısında yine `FAILED` görünür, çünkü uzaktan okunamamıştır.
 

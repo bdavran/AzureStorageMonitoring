@@ -158,7 +158,7 @@ function Read-ServerDisks {
 function Test-DiskExcluded {
     param([string]$Server, [string]$Path, [Parameter(Mandatory)]$Config)
     $rules = @($Config.excludeDisks | ForEach-Object { $_ -replace '/', '\' })
-    $rules -contains "$Server\$Path"
+    $rules -contains "$Server\$($Path -replace '/', '\')"
 }
 
 function Get-DiskStatus {

@@ -126,6 +126,11 @@ interface SummaryDocument {
 - [x] Belgede `source`: `WinRM`, `WMI`, `Pipeline` veya `null`. Pipeline sonucu kendi tarihini ve okuma hatasını korur
 - [x] Eskimiş sonuç güncel görünmez, son bilinen değerler tarihiyle yazılır
 
+### Task 2d: Linux servers (2026-12-25)
+
+- [x] Linux sunucuda disk pipeline'ının sonucu gösterilir, bağlantı denenmez, hata sayılmaz
+- [ ] SSH ile doğrudan okuma: proje sahibinin kararını bekliyor
+
 ### Task 3: History and last known values
 
 **Files:** Create `collector/lib/State.ps1` + test. Modify `collector/lib/Run.ps1`, `collector/StorageMonitor.ps1`.

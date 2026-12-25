@@ -16,7 +16,7 @@ Proje sahibi bugün kalan disk alanını, bütün agent havuzlarında tek tek pi
 - **[Ö]** "Ekranda da" sözü, ekranın e-posta raporuna ek olduğu şeklinde yorumlandı. İkisi de yapılacak.
 - **[K]** Yalnızca izleme. Hiçbir dosya veya build silinmez.
 
-Ortam: Azure DevOps Server (şirket içi). **[K]** Bütün sunucular aynı etki alanındadır, Linux agent yoktur.
+Ortam: Azure DevOps Server (şirket içi). **[K]** Bütün Windows sunucular aynı etki alanındadır. Bazı agent'lar Linux'tadır (2026-12-25 düzeltmesi): bunlarda disk pipeline'ının sonucu gösterilir, SSH ile okuma henüz kararlaştırılmadı.
 
 **[K]** WinRM'i kapalı sunucularda sırayla WMI/DCOM ve mevcut disk pipeline'ının son sonucu kullanılır. Pipeline sonucu kendi ölçüm tarihini korur, eskiyse güncel sayılmaz ve yalnızca yüzde içerir. Kullanılan yol belgede `source` alanında tutulur.
 

@@ -53,6 +53,37 @@ Describe 'Invoke-StorageMonitor' {
         ($servers | Where-Object { $_.id -eq 'LNX' }).lastAttemptAt | Should -Be $null
     }
 
+    Context 'with a Linux server' {
+        BeforeEach {
+            $linux = Agent 'LNX' 'Linux'
+            Mock Get-PoolAgents { [pscustomobject]@{ agents = @($linux); warnings = @(); notes = @(); poolCount = 1; readablePools = 1 } }
+        }
+
+        It 'shows the pipeline result without connecting to the server or reporting a failure' {
+            $linux.agent | Add-Member -NotePropertyName userCapabilities -NotePropertyValue ([pscustomobject]@{
+                    DiskMeasuredAt = '2026-12-20T08:00:00Z'; ServerIP = '10.0.0.9'
+                    DiskDetails    = '[{"name":"/","usedPercent":52},{"name":"/data","usedPercent":94},{"name":"/skip","usedPercent":99}]' })
+            $withRule = $config.PSObject.Copy()
+            $withRule.excludeDisks = @('LNX//skip')
+            $result = Invoke-StorageMonitor -Config $withRule
+            $server = $result.servers | Where-Object { $_.id -eq 'LNX' }
+            $server.source | Should -Be 'Pipeline'
+            $server.measuredAt | Should -Be '2026-12-20T08:00:00Z'
+            $server.ip | Should -Be '10.0.0.9'
+            $server.error | Should -Be $null
+            $server.disks.path | Should -Be @('/data', '/')
+            $result.steps.name | Should -Not -Contain 'Read LNX'
+            ($result.notes -join ' ') | Should -BeLike '*LNX*Linux*2026-12-20T08:00:00Z*'
+            Should -Invoke Read-ServerDisks -Times 0 -ParameterFilter { $Servers -contains 'LNX' }
+        }
+
+        It 'says so when the pipeline has no result' {
+            $result = Invoke-StorageMonitor -Config $config
+            ($result.servers | Where-Object { $_.id -eq 'LNX' }).measuredAt | Should -Be $null
+            ($result.notes -join ' ') | Should -BeLike '*LNX*Linux*no result*'
+        }
+    }
+
     Context 'when a server cannot be read directly' {
         BeforeEach {
             $agent = Agent 'WEB' 'Windows_NT'

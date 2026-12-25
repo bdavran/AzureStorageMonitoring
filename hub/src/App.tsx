@@ -42,10 +42,11 @@ const ServerRows: React.FC<{ server: ServerDocument; staleAfterHours: number }> 
           lastValues ? `: ${lastValues}` : ''
         }. `
       : '';
-    const reason = server.error ? `${server.error.reason}. ${server.error.detail}` : '';
+    const pipelineOnly = `${server.os} servers are measured only by the disk pipeline.`;
+    const reason = server.error ? `${server.error.reason}. ${server.error.detail}` : server.supported ? '' : pipelineOnly;
     const label = { unsupported: 'Not supported', stale: 'No recent data', measured: 'Nothing monitored' }[state];
     const text =
-      state === 'unsupported' ? `${server.os} servers cannot be measured yet.` : `${lastSeen}${reason}`;
+      state === 'unsupported' ? `${pipelineOnly} It has no result for this server yet.` : `${lastSeen}${reason}`;
     return (
       <tr>
         {name}

@@ -13,7 +13,7 @@ function New-ServerDocument {
     if ($measured) {
         $found = @($Reading.disks | ForEach-Object { ConvertTo-DiskReading -Disk $_ -Config $Config })
     }
-    elseif ($Reading -and $Server.pipeline) {
+    elseif ($Server.pipeline) {
         # Keeps the time of the pipeline and the error, so an old result never passes for a new one.
         $source = 'Pipeline'
         $measuredAt = $Server.pipeline.measuredAt
@@ -25,7 +25,7 @@ function New-ServerDocument {
     [pscustomobject]@{
         id            = $Server.name
         name          = $Server.name
-        ip            = if ($Reading) { $Reading.ip } else { $null }
+        ip            = if ($Reading.ip) { $Reading.ip } elseif ($Server.pipeline.ip) { $Server.pipeline.ip } else { $null }
         pools         = @($Server.pools)
         os            = $Server.os
         supported     = $Server.supported
@@ -84,6 +84,10 @@ function Invoke-StorageMonitor {
     $servers = @($merged.servers | ForEach-Object {
             New-ServerDocument -Server $_ -Reading $readings[$_.name] -Now $now -Config $Config
         })
+    foreach ($server in $servers | Where-Object { -not $_.supported }) {
+        $result = if ($server.measuredAt) { "showing the pipeline result measured $($server.measuredAt)" } else { 'the disk pipeline has no result for it' }
+        $notes += "$($server.name): $($server.os) server, not read remotely, $result"
+    }
     foreach ($server in $servers | Where-Object { $_.supported }) {
         $message = if ($server.error) { "$($server.error.reason): $($server.error.detail)" } else { "$($server.disks.Count) disk(s) via $($server.source)" }
         if ($server.source -eq 'Pipeline') { $message += " Showing the last pipeline result, measured $($server.measuredAt)." }

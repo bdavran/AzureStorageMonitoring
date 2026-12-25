@@ -15,6 +15,8 @@ it.each([
   ['a measurement at the limit', { measuredAt: '2026-12-24T09:00:00Z' }, 'measured'],
   ['a measurement past the limit', { measuredAt: '2026-12-24T08:59:59Z' }, 'stale'],
   ['an old pipeline result', { source: 'Pipeline', measuredAt: '2026-12-20T08:00:00Z' }, 'stale'],
+  ['a fresh pipeline result of a Linux server', { os: 'Linux', supported: false, source: 'Pipeline' }, 'measured'],
+  ['an old pipeline result of a Linux server', { os: 'Linux', supported: false, source: 'Pipeline', measuredAt: '2026-12-20T08:00:00Z' }, 'stale'],
   ['a fresh pipeline result', { source: 'Pipeline' }, 'measured'],
   ['no measurement', { measuredAt: null }, 'stale'],
   ['an unreadable time', { measuredAt: 'yesterday' }, 'stale'],

@@ -27,6 +27,7 @@ export interface ServerDocument {
   ip: string | null;
   pools: string[];
   os: string;
+  /** false = cannot be read remotely (Linux). Only the disk pipeline can measure it */
   supported: boolean;
   lastAttemptAt: string | null;
   /** Last successful measurement */
