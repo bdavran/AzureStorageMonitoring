@@ -1,6 +1,6 @@
 # StorageKeeper Monitor: Deneme kurulumu
 
-Bu sürüm (0.3.1) uzaktan okumanın ortamınızda çalışıp çalışmadığını gösterir. Geçmiş, grafik ve e-posta henüz yoktur.
+Bu sürüm (0.3.2) uzaktan okumanın ortamınızda çalışıp çalışmadığını gösterir. Geçmiş, grafik ve e-posta henüz yoktur.
 
 İki parça vardır:
 
@@ -135,6 +135,7 @@ Düğme yalnızca eklentinin kendi veri alanına bir istek numarası yazar. Ekra
 |---|---|
 | `Find servers` FAILED, 401 | Hesap Azure DevOps'a giriş yapamıyor. |
 | `Find servers` FAILED, sunucu bulunamadı | Hesap havuzları göremiyor. Agent pools → Security altında Reader rolü verin. |
+| `Azure DevOps has not answered within 60 seconds` | Uzun süre kullanılmayan Azure DevOps ilk isteğe geç yanıt verebilir. Betik üç kez dener, beklemek yeterlidir. |
 | `Agent pool ... was not found` | Havuz adı yanlış veya hesap o havuzu göremiyor. |
 | `Server name cannot be resolved` | Sunucu adı DNS'te yok. Sunucu kaldırılmış olabilir. Linux sunucular DNS'e kayıtlı olmayabilir: DNS kaydı ekleyin veya yönetim sunucusunun `hosts` dosyasına yazın. |
 | `Access denied` | Hesap o sunucuda disk bilgisini okuyamıyor. |

@@ -96,6 +96,36 @@ Describe 'Invoke-AdoRequest' {
         Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter { $Uri -eq 'https://ado.example/Main/_apis/connectionData' }
     }
 
+    Context 'when Azure DevOps answers slowly at first' {
+        BeforeEach { $script:calls = 0; $script:slow = 2; $script:status = 'Timeout' }
+        BeforeAll {
+            Mock Write-Host {}
+            Mock Invoke-RestMethod {
+                $script:calls++
+                if ($script:calls -le $script:slow) { throw (New-Object System.Net.WebException 'too late', ([System.Net.WebExceptionStatus]$script:status)) }
+                [pscustomobject]@{ value = 1 }
+            }
+        }
+
+        It 'tries again and says so' {
+            (Invoke-AdoRequest -Uri 'https://ado.example/Main/_apis/x').value | Should -Be 1
+            $script:calls | Should -Be 3
+            Should -Invoke Write-Host -Times 2 -Exactly
+        }
+
+        It 'gives up after three attempts' {
+            $script:slow = 9
+            { Invoke-AdoRequest -Uri 'https://ado.example/Main/_apis/x' } | Should -Throw '*too late*3 attempts*'
+            $script:calls | Should -Be 3
+        }
+
+        It 'does not repeat other failures' {
+            $script:status = 'ConnectFailure'
+            { Invoke-AdoRequest -Uri 'https://ado.example/Main/_apis/x' } | Should -Throw '*too late*'
+            $script:calls | Should -Be 1
+        }
+    }
+
     It 'refuses a sign-in page' {
         Mock Invoke-RestMethod { '<html>Sign in</html>' }
         { Invoke-AdoRequest -Uri 'https://ado.example/x' } | Should -Throw '*web page*'

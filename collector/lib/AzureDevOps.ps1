@@ -13,6 +13,23 @@ function Get-SignedInAccount {
     "$env:USERDOMAIN\$env:USERNAME"
 }
 
+# The first answer can take most of a minute when Azure DevOps was not used for a while.
+$script:RequestTimeoutSeconds = 60
+$script:RequestAttempts = 3
+
+# Every request may be repeated: reading changes nothing and writing replaces the same document.
+function Invoke-WithRetry {
+    param([Parameter(Mandatory)][hashtable]$Request)
+    for ($attempt = 1; ; $attempt++) {
+        try { return Invoke-RestMethod @Request }
+        catch {
+            $timedOut = $_.Exception.Status -eq [System.Net.WebExceptionStatus]::Timeout -or $_.Exception -is [System.OperationCanceledException]
+            if (-not $timedOut -or $attempt -ge $script:RequestAttempts) { throw }
+            Write-Host "Azure DevOps has not answered within $script:RequestTimeoutSeconds seconds. Trying again ($($attempt + 1) of $script:RequestAttempts)..."
+        }
+    }
+}
+
 # Signs in with the Windows account that runs the script. No password or token is stored anywhere.
 function Invoke-AdoRequest {
     param([Parameter(Mandatory)][string]$Uri, [byte[]]$PutBody, [switch]$AllowMissing)
@@ -23,7 +40,7 @@ function Invoke-AdoRequest {
         UseDefaultCredentials = $true
         UseBasicParsing       = $true
         Headers               = @{ Accept = 'application/json' }
-        TimeoutSec            = 20
+        TimeoutSec            = $script:RequestTimeoutSeconds
     }
     if ($PutBody) {
         $request.Method = 'Put'
@@ -31,12 +48,13 @@ function Invoke-AdoRequest {
         $request.ContentType = 'application/json; charset=utf-8'
     }
     try {
-        $response = Invoke-RestMethod @request
+        $response = Invoke-WithRetry -Request $request
     }
     catch {
         $status = [int]$_.Exception.Response.StatusCode
         if ($AllowMissing -and $status -eq 404) { return }
         $detail = $_.Exception.Message
+        if ($_.Exception.Status -eq [System.Net.WebExceptionStatus]::Timeout) { $detail += " ($script:RequestAttempts attempts of $script:RequestTimeoutSeconds seconds)" }
         if ($_.ErrorDetails.Message) {
             try { $detail += ' ' + ($_.ErrorDetails.Message | ConvertFrom-Json).message } catch { Write-Verbose 'The error body is not JSON.' }
         }
