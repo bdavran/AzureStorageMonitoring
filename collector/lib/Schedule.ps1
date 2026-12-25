@@ -48,3 +48,11 @@ function Test-RunDue {
     if ($minutes -lt $script:RequestPauseMinutes) { return $false }
     Test-MeasureRequested -Config $Config
 }
+
+# A read that cannot be stopped would keep the process open, and the scheduled task would skip its next starts.
+# Only for a process that was started for this script: it must not close the window of a user.
+function Exit-Run {
+    param([int]$Code)
+    if ([Environment]::GetCommandLineArgs() -contains '-File') { [Environment]::Exit($Code) }
+    exit $Code
+}

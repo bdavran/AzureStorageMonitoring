@@ -69,6 +69,25 @@ Describe 'Get-MeasureRequest' {
     }
 }
 
+Describe 'Exit-Run' {
+    It 'ends the process while a read is still stuck' {
+        $file = Join-Path $TestDrive 'stuck.ps1'
+        Set-Content $file @"
+. '$PSScriptRoot/../lib/Disks.ps1'
+. '$PSScriptRoot/../lib/Schedule.ps1'
+`$stuck = [pscustomobject]@{ name = 'T'; port = 1; reader = '[Threading.Tasks.Task]::Delay(20000).Wait()' }
+`$null = Read-ServerDisks -Servers 'x' -TimeoutSeconds 1 -GraceSeconds 0 -Methods `$stuck -Probe '`$true'
+Write-Host 'output'
+Exit-Run -Code 3
+"@
+        $started = Get-Date
+        $output = & (Get-Process -Id $PID).Path -NoProfile -File $file
+        $LASTEXITCODE | Should -Be 3
+        $output | Should -Be 'output'
+        ((Get-Date) - $started).TotalSeconds | Should -BeLessThan 12
+    }
+}
+
 Describe 'Install-Task.ps1' {
     It 'registers one task that runs every minute and never twice at once' {
         function New-ScheduledTaskAction { param($Execute, $Argument) $script:action = "$Execute $Argument" }

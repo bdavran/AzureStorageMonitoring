@@ -1,6 +1,6 @@
 # StorageKeeper Monitor: Deneme kurulumu
 
-Bu sürüm (0.3.0) uzaktan okumanın ortamınızda çalışıp çalışmadığını gösterir. Geçmiş, grafik ve e-posta henüz yoktur.
+Bu sürüm (0.3.1) uzaktan okumanın ortamınızda çalışıp çalışmadığını gösterir. Geçmiş, grafik ve e-posta henüz yoktur.
 
 İki parça vardır:
 

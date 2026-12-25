@@ -63,18 +63,22 @@ if ($Check) {
     }
     foreach ($warning in $result.summary.warnings) { Write-Host "WARNING $warning" -ForegroundColor Yellow }
     foreach ($note in $result.notes) { Write-Host "INFO    $note" }
+    $toGb = { param($Bytes) if ($null -ne $Bytes) { [Math]::Round($Bytes / 1GB, 1) } }
     $rows = foreach ($server in $result.servers) {
         foreach ($disk in $server.disks) {
+            $used = $null
+            if ($null -ne $disk.freeBytes) { $used = [int][Math]::Ceiling(100 * ($disk.totalBytes - $disk.freeBytes) / $disk.totalBytes) }
+            elseif ($null -ne $disk.freePercent) { $used = 100 - $disk.freePercent }
             [pscustomobject]@{
                 Server     = $server.name
                 IP         = $server.ip
                 Source     = $server.source
                 Disk       = $disk.path
                 Status     = $disk.status
-                'Used %'   = if ($null -ne $disk.freeBytes) { [int][Math]::Ceiling(100 * ($disk.totalBytes - $disk.freeBytes) / $disk.totalBytes) } elseif ($null -ne $disk.freePercent) { 100 - $disk.freePercent }
+                'Used %'   = $used
                 'Free %'   = $disk.freePercent
-                'Free GB'  = if ($null -ne $disk.freeBytes) { [Math]::Round($disk.freeBytes / 1GB, 1) }
-                'Total GB' = if ($null -ne $disk.totalBytes) { [Math]::Round($disk.totalBytes / 1GB, 1) }
+                'Free GB'  = & $toGb $disk.freeBytes
+                'Total GB' = & $toGb $disk.totalBytes
             }
         }
     }
@@ -84,4 +88,4 @@ if ($Check) {
 else {
     foreach ($step in $failed) { Write-Host "FAILED  $($step.name): $($step.message)" }
 }
-exit [int]($failed.Count -gt 0)
+Exit-Run -Code ([int]($failed.Count -gt 0))
