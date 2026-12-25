@@ -59,9 +59,10 @@ if ($Check) {
             [pscustomobject]@{
                 Server     = $server.name
                 IP         = $server.ip
+                Source     = $server.source
                 Disk       = $disk.path
                 Status     = $disk.status
-                'Used %'   = if ($null -ne $disk.freeBytes) { [int][Math]::Ceiling(100 * ($disk.totalBytes - $disk.freeBytes) / $disk.totalBytes) }
+                'Used %'   = if ($null -ne $disk.freeBytes) { [int][Math]::Ceiling(100 * ($disk.totalBytes - $disk.freeBytes) / $disk.totalBytes) } elseif ($null -ne $disk.freePercent) { 100 - $disk.freePercent }
                 'Free %'   = $disk.freePercent
                 'Free GB'  = if ($null -ne $disk.freeBytes) { [Math]::Round($disk.freeBytes / 1GB, 1) }
                 'Total GB' = if ($null -ne $disk.totalBytes) { [Math]::Round($disk.totalBytes / 1GB, 1) }

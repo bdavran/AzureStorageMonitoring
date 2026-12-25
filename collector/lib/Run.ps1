@@ -1,8 +1,3 @@
-function ConvertTo-IsoTime {
-    param([DateTime]$Time)
-    $Time.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
-}
-
 function New-Step {
     param([string]$Name, [bool]$Ok, [string]$Message)
     [pscustomobject]@{ name = $Name; ok = $Ok; message = $Message }
@@ -12,13 +7,21 @@ function New-ServerDocument {
     param($Server, $Reading, [string]$Now, $Config)
 
     $measured = $null -ne $Reading -and $null -eq $Reading.error
-    $disks = @()
+    $source = if ($measured) { $Reading.source } else { $null }
+    $measuredAt = if ($measured) { $Now } else { $null }
+    $found = @()
     if ($measured) {
-        $disks = @($Reading.disks |
-                Where-Object { -not (Test-DiskExcluded -Server $Server.name -Path $_.DeviceID -Config $Config) } |
-                ForEach-Object { ConvertTo-DiskReading -Disk $_ -Config $Config } |
-                Sort-Object -Property @{ Expression = { $null -eq $_.freePercent } }, freePercent, path)
+        $found = @($Reading.disks | ForEach-Object { ConvertTo-DiskReading -Disk $_ -Config $Config })
     }
+    elseif ($Reading -and $Server.pipeline) {
+        # Keeps the time of the pipeline and the error, so an old result never passes for a new one.
+        $source = 'Pipeline'
+        $measuredAt = $Server.pipeline.measuredAt
+        $found = @($Server.pipeline.disks | ForEach-Object { ConvertTo-PipelineReading -Disk $_ -Config $Config })
+    }
+    $disks = @($found |
+            Where-Object { -not (Test-DiskExcluded -Server $Server.name -Path $_.path -Config $Config) } |
+            Sort-Object -Property @{ Expression = { $null -eq $_.freePercent } }, freePercent, path)
     [pscustomobject]@{
         id            = $Server.name
         name          = $Server.name
@@ -27,7 +30,8 @@ function New-ServerDocument {
         os            = $Server.os
         supported     = $Server.supported
         lastAttemptAt = if ($Reading) { $Now } else { $null }
-        measuredAt    = if ($measured) { $Now } else { $null }
+        measuredAt    = $measuredAt
+        source        = $source
         error         = if ($Reading) { $Reading.error } else { $null }
         disks         = $disks
     }
@@ -81,8 +85,9 @@ function Invoke-StorageMonitor {
             New-ServerDocument -Server $_ -Reading $readings[$_.name] -Now $now -Config $Config
         })
     foreach ($server in $servers | Where-Object { $_.supported }) {
-        $steps += if ($server.error) { New-Step -Name "Read $($server.name)" -Ok $false -Message "$($server.error.reason): $($server.error.detail)" }
-        else { New-Step -Name "Read $($server.name)" -Ok $true -Message "$($server.disks.Count) disk(s)" }
+        $message = if ($server.error) { "$($server.error.reason): $($server.error.detail)" } else { "$($server.disks.Count) disk(s) via $($server.source)" }
+        if ($server.source -eq 'Pipeline') { $message += " Showing the last pipeline result, measured $($server.measuredAt)." }
+        $steps += New-Step -Name "Read $($server.name)" -Ok ($null -eq $server.error) -Message $message
     }
 
     $summary = [pscustomobject]@{

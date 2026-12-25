@@ -55,18 +55,29 @@ Describe 'Get-FailureReason' {
 
 Describe 'Read-ServerDisks' {
     BeforeAll {
-        $reader = @'
-param($Server, $TimeoutSeconds)
-if ($Server -eq 'DEAD') { Start-Sleep -Seconds 60 }
-if ($Server -eq 'DENIED') { Write-Error -Message 'Zugriff verweigert' -ErrorId 'HRESULT 0x80070005' -ErrorAction Stop }
-if ($Server -eq 'GONE') { throw 'no such host' }
-if ($Server -eq 'EMPTY') { return }
-[pscustomobject]@{ DeviceID = 'C:'; Size = 100; FreeSpace = 50 }
-if ($Server -eq 'TWO') { [pscustomobject]@{ DeviceID = 'D:'; Size = 100; FreeSpace = 50 } }
-'@
-        $started = Get-Date
+        $disk = '[pscustomobject]@{ DeviceID = "C:"; Size = 100; FreeSpace = 50 }'
+        $methods = @(
+            [pscustomobject]@{ name = 'WinRM'; port = 5985; reader = @"
+param(`$Server, `$TimeoutSeconds)
+if (`$Server -eq 'DEAD') { Start-Sleep -Seconds 60 }
+if (`$Server -in 'DENIED', 'WMIONLY') { Write-Error -Message 'Zugriff verweigert' -ErrorId 'HRESULT 0x80070005' -ErrorAction Stop }
+if (`$Server -eq 'GONE') { throw 'no such host' }
+if (`$Server -eq 'EMPTY') { return }
+$disk
+if (`$Server -eq 'TWO') { [pscustomobject]@{ DeviceID = 'D:'; Size = 100; FreeSpace = 50 } }
+"@ }
+            [pscustomobject]@{ name = 'WMI'; port = 135; reader = @"
+param(`$Server, `$TimeoutSeconds)
+if (`$Server -in 'DENIED', 'WMIDENIED') { Write-Error -Message 'RPC denied' -ErrorId 'HRESULT 0x80070005' -ErrorAction Stop }
+$disk
+"@ }
+        )
+        # Which ports are open: CLOSED has none, FILTERED and WMIDENIED only have WMI.
+        $probe = 'param($Server, $Port) -not ($Server -eq "CLOSED" -or ($Server -in "FILTERED", "WMIDENIED" -and $Port -eq 5985) -or ($Server -eq "EMPTY" -and $Port -eq 135))'
         $resolver = 'param($Server) if ($Server -notin "TWO", "GONE") { "fe80::1"; "10.0.0.5" } else { throw "unknown host" }'
-        $result = Read-ServerDisks -Servers 'ONE', 'DEAD', 'DENIED', 'EMPTY', 'TWO', 'GONE' -TimeoutSeconds 1 -GraceSeconds 2 -Reader $reader -Resolver $resolver
+        $names = 'ONE', 'DEAD', 'DENIED', 'EMPTY', 'TWO', 'GONE', 'FILTERED', 'WMIONLY', 'CLOSED', 'WMIDENIED'
+        $started = Get-Date
+        $result = Read-ServerDisks -Servers $names -TimeoutSeconds 1 -GraceSeconds 2 -Methods $methods -Probe $probe -Resolver $resolver
         $elapsed = ((Get-Date) - $started).TotalSeconds
     }
 
@@ -77,6 +88,27 @@ if ($Server -eq 'TWO') { [pscustomobject]@{ DeviceID = 'D:'; Size = 100; FreeSpa
         $result['ONE'].error | Should -Be $null
         $result['DEAD'].error.reason | Should -Be 'Timed out'
         $result['DEAD'].disks.Count | Should -Be 0
+        $result['DEAD'].source | Should -Be $null
+    }
+
+    It 'uses WMI only when WinRM is closed or refuses' {
+        $result['ONE'].source | Should -Be 'WinRM'
+        $result['FILTERED'].source | Should -Be 'WMI'
+        $result['FILTERED'].disks.Count | Should -Be 1
+        $result['FILTERED'].error | Should -Be $null
+        $result['WMIONLY'].source | Should -Be 'WMI'
+    }
+
+    It 'names both ways when both ports are closed' {
+        $result['CLOSED'].error.reason | Should -Be 'WinRM and WMI did not answer'
+        $result['CLOSED'].error.detail | Should -BeLike 'WinRM: port 5985*WMI: port 135*'
+    }
+
+    It 'gives the reason of the way that answered, and the original text of both' {
+        $result['WMIDENIED'].error.reason | Should -Be 'Access denied'
+        $result['WMIDENIED'].error.detail | Should -BeLike 'WinRM: port 5985*WMI: RPC denied'
+        $result['DENIED'].error.reason | Should -Be 'Access denied'
+        $result['DENIED'].error.detail | Should -Be 'WinRM: Zugriff verweigert WMI: RPC denied'
     }
 
     It 'reports the IPv4 address, also for a server that refuses access' {
@@ -86,13 +118,10 @@ if ($Server -eq 'TWO') { [pscustomobject]@{ DeviceID = 'D:'; Size = 100; FreeSpa
         $result['DEAD'].ip | Should -Be $null
     }
 
-    It 'keeps the reason and the original text of an error' {
-        $result['DENIED'].error.reason | Should -Be 'Access denied'
-        $result['DENIED'].error.detail | Should -Be 'Zugriff verweigert'
-    }
-
     It 'says so when the name does not exist' {
-        $result['GONE'].error.reason | Should -Be 'Server name cannot be resolved'
+        $result['GONE'].error | Should -Be $null -Because 'WMI still answered'
+        $unknown = Read-ServerDisks -Servers 'GONE' -TimeoutSeconds 1 -Methods $methods -Probe '$false' -Resolver $resolver
+        $unknown['GONE'].error.reason | Should -Be 'Server name cannot be resolved'
     }
 
     It 'does not call a server without disks measured' {
@@ -105,9 +134,10 @@ if ($Server -eq 'TWO') { [pscustomobject]@{ DeviceID = 'D:'; Size = 100; FreeSpa
         Set-Content "$module/CimStandIn.psm1" 'function Get-CimInstance { }'
         Set-Content "$module/CimStandIn.psd1" "@{ ModuleVersion = '1.0'; RootModule = 'CimStandIn.psm1'; FunctionsToExport = 'Get-CimInstance' }"
         $modulePath = $env:PSModulePath
+        $loadedModules = [pscustomobject]@{ name = 'WinRM'; port = 1; reader = '[pscustomobject]@{ DeviceID = "$((Get-Module).Name)"; Size = 1; FreeSpace = 1 }' }
         try {
             $env:PSModulePath = "$TestDrive"
-            $loaded = Read-ServerDisks -Servers 'ONE' -TimeoutSeconds 5 -Reader '[pscustomobject]@{ DeviceID = "$((Get-Module).Name)"; Size = 1; FreeSpace = 1 }'
+            $loaded = Read-ServerDisks -Servers 'ONE' -TimeoutSeconds 5 -Methods $loadedModules -Probe '$true'
         }
         finally { $env:PSModulePath = $modulePath }
         $loaded['ONE'].disks[0].DeviceID | Should -BeLike '*CimStandIn*'
@@ -115,5 +145,35 @@ if ($Server -eq 'TWO') { [pscustomobject]@{ DeviceID = 'D:'; Size = 100; FreeSpa
 
     It 'accepts an empty list' {
         (Read-ServerDisks -Servers @() -TimeoutSeconds 1).Count | Should -Be 0
+    }
+}
+
+Describe 'the port check' {
+    It 'tells an open port from a closed one' {
+        $listener = New-Object System.Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
+        $listener.Start()
+        $port = $listener.LocalEndpoint.Port
+        $check = [scriptblock]::Create($script:PortProbe)
+        & $check '127.0.0.1' $port | Should -BeTrue
+        $listener.Stop()
+        & $check '127.0.0.1' $port | Should -BeFalse
+        & $check 'no-such-host.invalid' 135 | Should -BeFalse
+    }
+}
+
+Describe 'ConvertTo-PipelineReading' {
+    It 'keeps the percentage and never invents a size' {
+        $reading = ConvertTo-PipelineReading -Disk ([pscustomobject]@{ name = 'D:'; usedPercent = 94 }) -Config $config
+        $reading.path | Should -Be 'D:'
+        $reading.freePercent | Should -Be 6
+        $reading.status | Should -Be 'critical'
+        $reading.totalBytes | Should -Be $null
+        $reading.freeBytes | Should -Be $null
+    }
+
+    It 'is <Status> at <Used> percent used' -ForEach @(
+        @{ Used = 91; Status = 'critical' }, @{ Used = 90; Status = 'warning' }, @{ Used = 85; Status = 'healthy' }
+    ) {
+        (ConvertTo-PipelineReading -Disk ([pscustomobject]@{ name = 'C:'; usedPercent = $Used }) -Config $config).status | Should -Be $Status
     }
 }

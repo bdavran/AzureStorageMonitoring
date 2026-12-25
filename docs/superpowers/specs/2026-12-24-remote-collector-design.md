@@ -18,7 +18,9 @@ Proje sahibi bugün kalan disk alanını, bütün agent havuzlarında tek tek pi
 
 Ortam: Azure DevOps Server (şirket içi). **[K]** Bütün sunucular aynı etki alanındadır, Linux agent yoktur.
 
-Mevcut pipeline ölçümü agent'ların kullanıcı yeteneklerine (`DiskDetails`, `DiskStatus`, `DiskMeasuredAt`, `ServerIP`) yazıyor. Betik bunları okumaz ve değiştirmez, ikisi yan yana çalışabilir.
+**[K]** WinRM'i kapalı sunucularda sırayla WMI/DCOM ve mevcut disk pipeline'ının son sonucu kullanılır. Pipeline sonucu kendi ölçüm tarihini korur, eskiyse güncel sayılmaz ve yalnızca yüzde içerir. Kullanılan yol belgede `source` alanında tutulur.
+
+Mevcut pipeline ölçümü agent'ların kullanıcı yeteneklerine (`DiskDetails`, `DiskStatus`, `DiskMeasuredAt`, `ServerIP`) yazıyor. Betik `DiskDetails` ve `DiskMeasuredAt` değerlerini yalnızca okur, değiştirmez. İkisi yan yana çalışabilir.
 
 ## 2. Hedefler ve sınırlar
 
@@ -65,7 +67,7 @@ Veri deposuna yazma denemede başarısız olursa ikinci yola geçilir. Ölçüm 
 Yönetim sunucusu · Görev Zamanlayıcı, saatte bir
   └─ StorageMonitor.ps1
        ├─ agent havuzlarından sunucu listesini alır  (Azure DevOps REST, okuma)
-       ├─ her sunucunun disklerini okur              (CIM / WinRM, okuma)
+       ├─ her sunucunun disklerini okur              (WinRM, yoksa WMI/DCOM, okuma)
        ├─ geçmişi ve son bildirimleri günceller      (yerel state.json)
        ├─ sonucu eklentinin veri deposuna yazar      (Azure DevOps REST)
        └─ gerekiyorsa e-posta gönderir               (SMTP)
@@ -155,7 +157,7 @@ SERVER        DISK  USAGE              FREE          30 DAYS  FULL IN
 PROD-WEB-01   D:    ██████████████░    6.2%  31 GB   ▁▂▄▆█    ~4 d
 ● Critical    C:    ████████░░░░░░░    48%   96 GB   ▃▃▃▃▃    —
 BUILD-02      C:    last known 22% free, 3 d ago
-○ No recent data · WinRM did not answer
+○ No recent data · WinRM and WMI did not answer
 ```
 
 - Sıra: Critical, No recent data, Unknown, Warning, Healthy, Not supported.

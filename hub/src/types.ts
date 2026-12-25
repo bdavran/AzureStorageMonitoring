@@ -31,6 +31,8 @@ export interface ServerDocument {
   lastAttemptAt: string | null;
   /** Last successful measurement */
   measuredAt: string | null;
+  /** How the disks were read. Pipeline = last result of the disk pipeline, percentages only */
+  source: 'WinRM' | 'WMI' | 'Pipeline' | null;
   error: { reason: string; detail: string } | null;
   disks: DiskReading[];
 }

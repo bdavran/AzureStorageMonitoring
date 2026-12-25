@@ -18,13 +18,13 @@ Describe 'Invoke-StorageMonitor' {
         Mock Get-PoolAgents { [pscustomobject]@{ agents = @((Agent 'WEB' 'Windows_NT'), (Agent 'LNX' 'Linux')); warnings = @('pool warning'); notes = @('pool note'); poolCount = 1; readablePools = 1 } }
         Mock Read-ServerDisks {
             @{
-                WEB   = [pscustomobject]@{ ip = '10.0.0.5'; error = $null; disks = @(
+                WEB   = [pscustomobject]@{ ip = '10.0.0.5'; source = 'WMI'; error = $null; disks = @(
                         [pscustomobject]@{ DeviceID = 'A:'; Size = $null; FreeSpace = $null }
                         [pscustomobject]@{ DeviceID = 'C:'; Size = 100; FreeSpace = 50 }
                         [pscustomobject]@{ DeviceID = 'D:'; Size = 100; FreeSpace = 5 }
                         [pscustomobject]@{ DeviceID = 'E:'; Size = 100; FreeSpace = 1 }
                         [pscustomobject]@{ DeviceID = 'B:'; Size = 100; FreeSpace = 50 }) }
-                EXTRA = [pscustomobject]@{ ip = $null; error = [pscustomobject]@{ reason = 'Access denied'; detail = 'no' }; disks = @() }
+                EXTRA = [pscustomobject]@{ ip = $null; source = $null; error = [pscustomobject]@{ reason = 'Access denied'; detail = 'no' }; disks = @() }
             }
         }
         Mock Publish-Document { $null = $script:published.Add([pscustomobject]@{ url = $CollectionUrl; document = $Document }) }
@@ -43,6 +43,7 @@ Describe 'Invoke-StorageMonitor' {
         $web = (Invoke-StorageMonitor -Config $config).servers | Where-Object { $_.id -eq 'WEB' }
         $web.disks.path | Should -Be @('D:', 'B:', 'C:', 'A:')
         $web.ip | Should -Be '10.0.0.5'
+        $web.source | Should -Be 'WMI'
     }
 
     It 'never gives an unreachable server a measurement time' {
@@ -50,6 +51,43 @@ Describe 'Invoke-StorageMonitor' {
         ($servers | Where-Object { $_.id -eq 'EXTRA' }).measuredAt | Should -Be $null
         ($servers | Where-Object { $_.id -eq 'EXTRA' }).lastAttemptAt | Should -Match '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$'
         ($servers | Where-Object { $_.id -eq 'LNX' }).lastAttemptAt | Should -Be $null
+    }
+
+    Context 'when a server cannot be read directly' {
+        BeforeEach {
+            $agent = Agent 'WEB' 'Windows_NT'
+            $agent.agent | Add-Member -NotePropertyName userCapabilities -NotePropertyValue ([pscustomobject]@{
+                    DiskMeasuredAt = '2026-12-20T08:00:00Z'
+                    DiskDetails    = '[{"name":"C:","usedPercent":52},{"name":"D:","usedPercent":94},{"name":"E:","usedPercent":99}]' })
+            Mock Get-PoolAgents { [pscustomobject]@{ agents = @($agent); warnings = @(); notes = @(); poolCount = 1; readablePools = 1 } }
+        }
+
+        It 'shows the last pipeline result with its own time and still says what failed' {
+            Mock Read-ServerDisks {
+                $failure = [pscustomobject]@{ reason = 'WinRM and WMI did not answer'; detail = 'closed' }
+                @{ WEB = [pscustomobject]@{ ip = '10.0.0.5'; source = $null; disks = @(); error = $failure }
+                    EXTRA = [pscustomobject]@{ ip = $null; source = $null; disks = @(); error = $failure } }
+            }
+            $result = Invoke-StorageMonitor -Config $config
+            $web = $result.servers | Where-Object { $_.id -eq 'WEB' }
+            $web.source | Should -Be 'Pipeline'
+            $web.measuredAt | Should -Be '2026-12-20T08:00:00Z'
+            $web.error.reason | Should -Be 'WinRM and WMI did not answer'
+            $web.disks.path | Should -Be @('D:', 'C:')
+            $web.disks.freePercent | Should -Be @(6, 48)
+            $step = $result.steps | Where-Object { $_.name -eq 'Read WEB' }
+            $step.ok | Should -BeFalse
+            $step.message | Should -BeLike '*pipeline*2026-12-20T08:00:00Z*'
+            $extra = $result.servers | Where-Object { $_.id -eq 'EXTRA' }
+            $extra.source | Should -Be $null
+            $extra.measuredAt | Should -Be $null
+        }
+
+        It 'prefers its own reading over the pipeline' {
+            $web = (Invoke-StorageMonitor -Config $config).servers | Where-Object { $_.id -eq 'WEB' }
+            $web.source | Should -Be 'WMI'
+            $web.measuredAt | Should -Not -Be '2026-12-20T08:00:00Z'
+        }
     }
 
     It 'still measures the added servers when the pools cannot be read' {

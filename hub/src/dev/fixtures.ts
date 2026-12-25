@@ -24,6 +24,7 @@ function server(name: string, disks: DiskReading[], overrides: Partial<ServerDoc
     supported: true,
     lastAttemptAt: hoursAgo(0.2),
     measuredAt: hoursAgo(0.2),
+    source: 'WinRM',
     error: null,
     disks,
     ...overrides,
@@ -34,16 +35,32 @@ const unreadable: DiskReading = {
   path: 'E:', totalBytes: null, freeBytes: null, freePercent: null, status: 'unknown', history: [],
 };
 
+const pipelineDisk = (path: string, used: number, status: DiskStatus): DiskReading => ({
+  path, totalBytes: null, freeBytes: null, freePercent: 100 - used, status, history: [],
+});
+
+const closed = {
+  reason: 'WinRM and WMI did not answer',
+  detail: 'WinRM: port 5985 is closed or blocked. WMI: port 135 is closed or blocked.',
+};
+
 /** Local development only. Never part of the packaged extension. Add ?empty for the first-run page. */
 export async function loadDemoData(): Promise<MonitorData | null> {
   if (window.location.search === '?empty') return null;
   const servers = [
     server('DEMO-BUILD-02', [], {
       measuredAt: null,
-      error: { reason: 'WinRM did not answer', detail: 'The WinRM client cannot complete the operation.' },
+      source: null,
+      error: closed,
     }),
-    server('DEMO-LINUX-04', [], { os: 'Linux', supported: false, lastAttemptAt: null, measuredAt: null }),
-    server('DEMO-SQL-03', [disk('C:', 120, 16, 'warning'), unreadable]),
+    server('DEMO-DEPLOY-05', [pipelineDisk('C:', 71, 'healthy')], { measuredAt: hoursAgo(1), source: 'Pipeline', error: closed }),
+    server('DEMO-DEPLOY-06', [pipelineDisk('D:', 94, 'critical'), pipelineDisk('C:', 52, 'healthy')], {
+      measuredAt: hoursAgo(50),
+      source: 'Pipeline',
+      error: closed,
+    }),
+    server('DEMO-LINUX-04', [], { os: 'Linux', supported: false, lastAttemptAt: null, measuredAt: null, source: null }),
+    server('DEMO-SQL-03', [disk('C:', 120, 16, 'warning'), unreadable], { source: 'WMI' }),
     server('DEMO-WEB-01', [disk('D:', 500, 31, 'critical'), disk('C:', 200, 96, 'healthy')]),
   ];
   return {

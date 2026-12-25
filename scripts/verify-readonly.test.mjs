@@ -63,3 +63,11 @@ test('the manifest asks for nothing but reading its own data', () => {
   assert.deepEqual(checkScopes({ scopes: ['vso.build'] }), ['unexpected scope vso.build']);
   assert.deepEqual(checkScopes(JSON.parse(fs.readFileSync(path.join(root, 'vss-extension.json'), 'utf8'))), []);
 });
+
+test('sends servers nothing but the disk query', () => {
+  const text = collector.find((f) => f.path === 'collector/lib/Disks.ps1').text;
+  const commands = [...text.matchAll(/([A-Z]\w+-\w+)[^\n|]*-(?:ComputerName|CimSession)\b/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(commands)].sort(), ['Get-CimInstance', 'New-CimSession']);
+  const classes = [...text.matchAll(/-ClassName\s+(\S+)/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(classes)], ['Win32_LogicalDisk']);
+});

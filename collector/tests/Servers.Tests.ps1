@@ -49,4 +49,47 @@ Describe 'Merge-Servers' {
     It 'accepts an empty agent list' {
         (Merge-Servers -Agents @() -Config (Config)).servers.Count | Should -Be 0
     }
+
+    Context 'results of the disk pipeline' {
+        BeforeAll {
+            function Measured([string]$Pool, $MeasuredAt, [string]$Details) {
+                $entry = Agent $Pool 'WEB-01'
+                $entry.agent | Add-Member -NotePropertyName userCapabilities -NotePropertyValue ([pscustomobject]@{
+                        DiskDetails = $Details; DiskMeasuredAt = $MeasuredAt; Other = 'x' })
+                $entry
+            }
+            $old = Measured 'A' '2026-12-20T08:00:00.123Z' '[{"name":"C:","usedPercent":10}]'
+            $new = Measured 'B' '2026-12-24T08:00:00.123Z' '[{"name":"D:","usedPercent":94},{"name":"C:","usedPercent":52}]'
+        }
+
+        It 'takes the newest result of all agents on the machine' {
+            foreach ($order in @($old, $new), @($new, $old)) {
+                $server = (Merge-Servers -Agents $order -Config (Config)).servers[0]
+                $server.pipeline.measuredAt | Should -Be '2026-12-24T08:00:00Z'
+                $server.pipeline.disks.name | Should -Be @('D:', 'C:')
+                $server.pipeline.disks.usedPercent | Should -Be @(94, 52)
+            }
+        }
+
+        It 'reads the time whether it arrives as text or as a date' {
+            $date = [DateTime]::SpecifyKind([DateTime]'2026-12-24 08:00:00', 'Utc')
+            $server = (Merge-Servers -Agents @(Measured 'A' $date '[{"name":"C:","usedPercent":10}]') -Config (Config)).servers[0]
+            $server.pipeline.measuredAt | Should -Be '2026-12-24T08:00:00Z'
+        }
+
+        It 'ignores <Name>' -ForEach @(
+            @{ Name = 'broken details'; At = '2026-12-24T08:00:00Z'; Details = '[{"name":' }
+            @{ Name = 'an empty list'; At = '2026-12-24T08:00:00Z'; Details = '[]' }
+            @{ Name = 'an impossible percentage'; At = '2026-12-24T08:00:00Z'; Details = '[{"name":"C:","usedPercent":140}]' }
+            @{ Name = 'a percentage that is missing'; At = '2026-12-24T08:00:00Z'; Details = '[{"name":"C:"}]' }
+            @{ Name = 'a missing time'; At = $null; Details = '[{"name":"C:","usedPercent":10}]' }
+            @{ Name = 'an unreadable time'; At = 'yesterday'; Details = '[{"name":"C:","usedPercent":10}]' }
+        ) {
+            (Merge-Servers -Agents @(Measured 'A' $At $Details) -Config (Config)).servers[0].pipeline | Should -Be $null
+        }
+
+        It 'has none for an agent that the pipeline never measured' {
+            (Merge-Servers -Agents @(Agent 'A' 'WEB-01') -Config (Config)).servers[0].pipeline | Should -Be $null
+        }
+    }
 }

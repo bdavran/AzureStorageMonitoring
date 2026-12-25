@@ -212,6 +212,12 @@ ul.sk-message {
   font-weight: 400;
 }
 
+.sk-source {
+  display: block;
+  color: var(--sk-text-secondary);
+  font-size: 12px;
+}
+
 .sk-mono {
   font-family: var(--sk-font-mono);
 }

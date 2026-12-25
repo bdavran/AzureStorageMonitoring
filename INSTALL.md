@@ -1,6 +1,6 @@
 # StorageKeeper Monitor: Deneme kurulumu
 
-Bu sürüm (0.2.1) uzaktan okumanın ortamınızda çalışıp çalışmadığını gösterir. Geçmiş, grafik ve e-posta henüz yoktur.
+Bu sürüm (0.2.2) uzaktan okumanın ortamınızda çalışıp çalışmadığını gösterir. Geçmiş, grafik ve e-posta henüz yoktur.
 
 İki parça vardır:
 
@@ -13,8 +13,18 @@ Betik sunucularda hiçbir şeyi değiştirmez ve pipeline başlatmaz.
 
 - Azure DevOps Server 2020 veya üstü
 - Windows PowerShell 5.1 bulunan, etki alanına üye bir yönetim sunucusu. Üzerinde build agent'ı olmaması önerilir.
-- Hedef sunucularda WinRM açık olmalıdır (TCP 5985).
+- Hedef sunucularda WinRM (TCP 5985) açık olmalıdır. Kapalıysa yedek yollar denenir, aşağıya bakın.
 - Betiği çalıştıran hesap hedef sunucularda disk bilgisini okuyabilmeli ve Azure DevOps'ta agent havuzlarını görebilmelidir.
+
+## Diskler hangi yolla okunur
+
+Betik her sunucuda sırayla şunları dener ve ilk yanıtta durur:
+
+1. **WinRM** (TCP 5985).
+2. **WMI/DCOM** (TCP 135 ve dinamik RPC portları, varsayılan 49152-65535). Aynı disk sorgusudur.
+3. **Disk pipeline'ının son sonucu.** Pipeline'ın agent kaydına yazdığı `DiskDetails` ve `DiskMeasuredAt` değerleri okunur, sunucuya bağlanılmaz. Yalnızca doluluk yüzdesi vardır, boyut yoktur. Ölçüm tarihi pipeline'ınkidir: 3 saatten eskiyse ekranda "No recent data" yazar ve son bilinen değerler yanında görünür. Güncel kalması için pipeline'ın bu sunucularda çalışmaya devam etmesi gerekir.
+
+Kullanılan yol ekranda ölçüm zamanının altında, `-Check` tablosunda `Source` sütununda yazar. Pipeline sonucu gösterilen sunucu `-Check` çıktısında yine `FAILED` görünür, çünkü uzaktan okunamamıştır.
 
 ## 1. Eklentiyi kurun
 
@@ -60,7 +70,8 @@ Betik kendiliğinden çalışmaz. 3 saat sonra sunucular "No recent data" olur, 
 | `Agent pool ... was not found` | Havuz adı yanlış veya hesap o havuzu göremiyor. |
 | `Server name cannot be resolved` | Sunucu adı DNS'te yok. Sunucu kaldırılmış olabilir. |
 | `Access denied` | Hesap o sunucuda disk bilgisini okuyamıyor. |
-| `WinRM did not answer` | WinRM kapalı, güvenlik duvarı engelliyor veya sunucu kapalı. |
+| `WinRM and WMI did not answer` | İki port da kapalı veya sunucu kapalı. WinRM'i grup ilkesi ile açın. |
+| `Timed out` | Sunucu yanıt vermedi. WMI'da port 135 açık ama dinamik RPC portları kapalı olabilir. |
 | `Server is not in a trusted domain` | Sunucu başka bir etki alanında. Tam adını `additionalServers` listesine, kısa adını `excludeServers` listesine ekleyin. |
 | `Publish` FAILED, 404 | Eklenti o koleksiyonda kurulu değil. |
 | `Publish` FAILED, 401 veya 403 | Hesap eklentinin verisine yazamıyor. Mesajın tamamını iletin. |

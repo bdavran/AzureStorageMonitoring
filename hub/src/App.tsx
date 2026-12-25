@@ -16,6 +16,8 @@ const formatGb = (bytes: number | null) =>
 const formatTime = (iso: string) =>
   new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
+const SOURCE_LABELS = { WinRM: 'WinRM', WMI: 'WMI', Pipeline: 'disk pipeline' };
+
 const Badge: React.FC<{ status: DiskStatus; label?: string }> = ({ status, label }) => (
   <span className={`sk-badge sk-badge-${status}`}>{label ?? STATUS_LABELS[status]}</span>
 );
@@ -30,7 +32,16 @@ const ServerRows: React.FC<{ server: ServerDocument; staleAfterHours: number }> 
   const state = serverState(server, staleAfterHours, new Date());
 
   if (state !== 'measured' || server.disks.length === 0) {
-    const lastSeen = server.measuredAt ? `Last measured ${formatTime(server.measuredAt)}. ` : '';
+    const lastValues = server.disks
+      .map((disk) => ({ path: disk.path, used: usedPercent(disk) }))
+      .filter(({ used }) => used !== null)
+      .map(({ path, used }) => `${path} ${used}% used`)
+      .join(', ');
+    const lastSeen = server.measuredAt
+      ? `Last measured ${formatTime(server.measuredAt)}${server.source ? ` via ${SOURCE_LABELS[server.source]}` : ''}${
+          lastValues ? `: ${lastValues}` : ''
+        }. `
+      : '';
     const reason = server.error ? `${server.error.reason}. ${server.error.detail}` : '';
     const label = { unsupported: 'Not supported', stale: 'No recent data', measured: 'Nothing monitored' }[state];
     const text =
@@ -63,7 +74,15 @@ const ServerRows: React.FC<{ server: ServerDocument; staleAfterHours: number }> 
         <td className="sk-right">{disk.freePercent === null ? '—' : `${disk.freePercent.toFixed(1)}%`}</td>
         <td className="sk-right">{formatGb(disk.freeBytes)}</td>
         <td className="sk-right">{formatGb(disk.totalBytes)}</td>
-        <td>{formatTime(server.measuredAt!)}</td>
+        <td>
+          {formatTime(server.measuredAt!)}
+          {server.source && (
+            <span className="sk-source">
+              via {SOURCE_LABELS[server.source]}
+              {server.error && `. ${server.error.reason}`}
+            </span>
+          )}
+        </td>
       </tr>
     );
   });

@@ -119,6 +119,13 @@ interface SummaryDocument {
 - [x] Yalnızca `https` adresi, yinelenen havuz adı reddedilir, 401/403/404 hatasında hesap adı yazılır
 - [x] IP adresi, yukarı yuvarlanan dolu yüzdesi, en dolu disk önce, `-ListPools`
 
+### Task 2c: Fallbacks for servers without WinRM (2026-12-25)
+
+- [x] Sıra: WinRM (5985), WMI/DCOM (135), disk pipeline'ının agent kaydındaki son sonucu
+- [x] Kapalı port en çok 5 saniyede anlaşılır, süre sınırı bütün yolları kapsar
+- [x] Belgede `source`: `WinRM`, `WMI`, `Pipeline` veya `null`. Pipeline sonucu kendi tarihini ve okuma hatasını korur
+- [x] Eskimiş sonuç güncel görünmez, son bilinen değerler tarihiyle yazılır
+
 ### Task 3: History and last known values
 
 **Files:** Create `collector/lib/State.ps1` + test. Modify `collector/lib/Run.ps1`, `collector/StorageMonitor.ps1`.

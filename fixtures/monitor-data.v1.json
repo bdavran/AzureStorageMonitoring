@@ -8,6 +8,7 @@
     "supported": true,
     "lastAttemptAt": "2026-12-24T08:00:00Z",
     "measuredAt": "2026-12-24T08:00:00Z",
+    "source": "WinRM",
     "error": null,
     "disks": [
       { "path": "C:", "totalBytes": 200, "freeBytes": 96, "freePercent": 48, "status": "healthy",
@@ -24,6 +25,7 @@
     "supported": true,
     "lastAttemptAt": "2026-12-24T08:00:00Z",
     "measuredAt": null,
+    "source": null,
     "error": { "reason": "Access denied", "detail": "Access is denied." },
     "disks": []
   },
@@ -36,6 +38,7 @@
     "supported": false,
     "lastAttemptAt": null,
     "measuredAt": null,
+    "source": null,
     "error": null,
     "disks": []
   },
