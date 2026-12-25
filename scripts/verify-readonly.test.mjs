@@ -62,6 +62,11 @@ test('the page writes nothing but a request to measure', () => {
   assert.match(writes[0], /setDocument\(COLLECTION, \{ id: REQUEST_ID, __etag: -1, requestId \}/);
 });
 
+test('the page appears once, in the collection settings', () => {
+  const { contributions } = JSON.parse(fs.readFileSync(path.join(root, 'vss-extension.json'), 'utf8'));
+  assert.deepEqual(contributions.map((c) => c.targets), [['ms.vss-web.collection-admin-hub-group']]);
+});
+
 test('Linux servers only receive the df command', () => {
   assert.deepEqual(collector.filter((f) => /Diagnostics\.Process/.test(f.text)).map((f) => f.path), ['collector/lib/Linux.ps1']);
   const { text } = collector.find((f) => f.path === 'collector/lib/Linux.ps1');

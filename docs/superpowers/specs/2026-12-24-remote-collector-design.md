@@ -73,7 +73,7 @@ Yönetim sunucusu · Görev Zamanlayıcı, saatte bir
        ├─ geçmişi ve son bildirimleri günceller      (yerel state.json)
        ├─ sonucu eklentinin veri deposuna yazar      (Azure DevOps REST)
        └─ gerekiyorsa e-posta gönderir               (SMTP)
-Azure DevOps · Pipelines → Storage Monitor
+Azure DevOps · Collection settings → Extensions → Storage Monitor   [K] 2026-12-25
   └─ veri deposunu okur ve gösterir
 ```
 

@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "storagekeeper-monitor",
   "name": "StorageKeeper Monitor",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "publisher": "storagekeeper",
   "public": false,
   "targets": [
@@ -45,7 +45,7 @@
       "type": "ms.vss-web.hub",
       "description": "Free disk space of all agent servers",
       "targets": [
-        "ms.vss-build-web.build-hub-group"
+        "ms.vss-web.collection-admin-hub-group"
       ],
       "properties": {
         "name": "Storage Monitor",

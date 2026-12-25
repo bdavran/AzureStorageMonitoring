@@ -1,6 +1,6 @@
 # StorageKeeper Monitor: Deneme kurulumu
 
-Bu sürüm (0.3.2) uzaktan okumanın ortamınızda çalışıp çalışmadığını gösterir. Geçmiş, grafik ve e-posta henüz yoktur.
+Bu sürüm (0.3.3) uzaktan okumanın ortamınızda çalışıp çalışmadığını gösterir. Geçmiş, grafik ve e-posta henüz yoktur.
 
 İki parça vardır:
 
@@ -59,7 +59,7 @@ Her adım `OK` veya `FAILED` ile listelenir, altında disk tablosu görünür. K
 
 ## 4. Ekranı açın
 
-Projede **Pipelines → Storage Monitor** sayfasını açın. Aynı diskler görünmelidir.
+Koleksiyonun ana sayfasında sol alttaki **Collection settings** bağlantısına girin, **Extensions** başlığı altında **Storage Monitor** sayfasını açın. Ekran projelerin menüsünde görünmez. Aynı diskler görünmelidir.
 
 Zamanlanmış görev kurulana kadar betik kendiliğinden çalışmaz. 3 saat sonra sunucular "No recent data" olur.
 
